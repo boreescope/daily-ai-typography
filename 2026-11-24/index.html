@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>우연 — Cloud Watching</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500&family=Space+Mono:wght@700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: #6fa3d8;
+    color: #fff;
+    font-family: 'Noto Sans KR', sans-serif;
+    user-select: none;
+  }
+  #sky, #fg { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #fg { touch-action: none; cursor: grab; }
+  #fg.drag { cursor: grabbing; }
+  .home-btn, .snd {
+    position: fixed; top: 18px; z-index: 20;
+    padding: 7px 13px;
+    background: rgba(255,255,255,.16);
+    border: 1px solid rgba(255,255,255,.35);
+    color: rgba(255,255,255,.85);
+    font: 700 10px/1 'Space Mono', monospace;
+    letter-spacing: .14em; text-decoration: none;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+  }
+  .home-btn { left: 18px; }
+  .snd { right: 18px; }
+  .home-btn:hover, .snd:hover { background: rgba(255,255,255,.28); color: #fff; }
+  .hint {
+    position: fixed; left: 0; right: 0; bottom: 22px; z-index: 20;
+    text-align: center;
+    font-size: 12px; letter-spacing: .02em; color: rgba(255,255,255,.7);
+    pointer-events: none;
+    transition: opacity 1.2s ease-out;
+  }
+  .hint.off { opacity: 0; }
+  .bubble {
+    position: fixed; left: 34px; bottom: 120px; z-index: 21;
+    padding: 13px 20px;
+    background: #fffdf8; color: #2a3340;
+    border-radius: 22px;
+    font: 500 18px/1.2 'Noto Sans KR', sans-serif;
+    box-shadow: 0 10px 30px rgba(30,60,100,.25);
+    transform-origin: 0 100%;
+    opacity: 0; transform: scale(.5);
+    transition: opacity .25s ease-out, transform .45s cubic-bezier(.3,1.6,.5,1);
+    pointer-events: none;
+  }
+  .bubble::after {
+    content: ''; position: absolute; left: 18px; bottom: -14px;
+    border-top: 18px solid #fffdf8;
+    border-left: 4px solid transparent; border-right: 12px solid transparent;
+  }
+  .bubble.on { opacity: 1; transform: scale(1); }
+  .nogl { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  body.preview .home-btn, body.preview .snd, body.preview .hint, body.preview .bubble { display: none; }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<canvas id="fg"></canvas>
+<a class="home-btn" href="../index.html">← INDEX</a>
+<button class="snd" id="snd">SOUND ON</button>
+<div class="hint" id="hint">하늘을 끌어서 바람을 보내요</div>
+<div class="bubble" id="bubble"></div>
+<script>
+const $ = id => document.getElementById(id);
+const PREVIEW = new URLSearchParams(location.search).has('preview');
+if (PREVIEW) document.body.classList.add('preview');
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+
+/* ---------- shapes the clouds sometimes take ---------- */
+const SHAPES = [
+  { g: '🐇', line: '어? 토끼다' },
+  { g: '🐋', line: '저거 고래 같지 않아?' },
+  { g: '🐘', line: '코끼리다!' },
+  { g: '🦕', line: '공룡이 지나간다' },
+  { g: '🐈', line: '고양이 같아' },
+  { g: '🐕', line: '강아지다' },
+  { g: '🐢', line: '거북이…?' },
+  { g: '🐌', line: '달팽이 같은데' },
+  { g: '🕊️', line: '새가 날아가네' },
+  { g: '🐟', line: '물고기다' },
+  { g: '🦒', line: '기린 목이야' },
+  { g: '🐪', line: '낙타 같아' },
+  { g: '❤️', line: '하트다' },
+  { g: 'face', line: '저기 얼굴 있어!' },
+];
+const CELL = 256, COLS = 4;
+
+function drawFace(c, s) {
+  c.fillStyle = '#000';
+  c.beginPath(); c.ellipse(s / 2, s / 2, s * .36, s * .4, 0, 0, 7); c.fill();
+  c.globalCompositeOperation = 'destination-out';
+  c.beginPath(); c.ellipse(s * .35, s * .38, s * .075, s * .1, 0, 0, 7); c.fill();
+  c.beginPath(); c.ellipse(s * .65, s * .38, s * .075, s * .1, 0, 0, 7); c.fill();
+  c.lineWidth = s * .085; c.lineCap = 'round'; c.strokeStyle = '#000';
+  c.beginPath(); c.arc(s / 2, s * .5, s * .2, .4, Math.PI - .4); c.stroke();
+  c.globalCompositeOperation = 'source-over';
+}
+
+/* render every shape into a 4x4 atlas of soft silhouettes (alpha only) */
+function buildMaskAtlas() {
+  const S = CELL * COLS;
+  const atlas = document.createElement('canvas'); atlas.width = atlas.height = S;
+  const ac = atlas.getContext('2d');
+  const tmp = document.createElement('canvas'); tmp.width = tmp.height = 512;
+  const tc = tmp.getContext('2d', { willReadFrequently: true });
+  SHAPES.forEach((sh, i) => {
+    tc.clearRect(0, 0, 512, 512);
+    if (sh.g === 'face') drawFace(tc, 512);
+    else {
+      tc.font = '380px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+      tc.textAlign = 'center'; tc.textBaseline = 'middle'; tc.fillStyle = '#000';
+      tc.fillText(sh.g, 256, 270);
+    }
+    const d = tc.getImageData(0, 0, 512, 512).data;
+    let x0 = 512, y0 = 512, x1 = 0, y1 = 0;
+    for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) {
+      if (d[(y * 512 + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (x1 <= x0) return;
+    const bw = x1 - x0, bh = y1 - y0, k = CELL * .74 / Math.max(bw, bh);
+    const cx = (i % COLS) * CELL + CELL / 2, cy = ((i / COLS) | 0) * CELL + CELL / 2;
+    ac.save();
+    ac.beginPath(); ac.rect(cx - CELL / 2, cy - CELL / 2, CELL, CELL); ac.clip();
+    ac.filter = 'blur(10px)';
+    ac.drawImage(tmp, x0, y0, bw, bh, cx - bw * k / 2, cy - bh * k / 2, bw * k, bh * k);
+    ac.restore();
+  });
+  const px = ac.getImageData(0, 0, S, S).data, out = new Uint8Array(S * S);
+  for (let i = 0; i < S * S; i++) out[i] = px[i * 4 + 3];
+  return { data: out, size: S };
+}
+
+/* ---------- tileable 3D noise: R = perlin-worley, G = worley ---------- */
+function buildNoise(N) {
+  let seed = 20261124;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const mod = (a, P) => ((a % P) + P) % P;
+  const fade = t => t * t * t * (t * (t * 6 - 15) + 10);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const pts = {}, grads = {};
+  [4, 8, 16].forEach(P => {
+    const n = P * P * P, a = new Float32Array(n * 3), g = new Float32Array(n * 3);
+    for (let i = 0; i < n * 3; i += 3) {
+      a[i] = rnd(); a[i + 1] = rnd(); a[i + 2] = rnd();
+      const t = rnd() * 6.2832, z = rnd() * 2 - 1, r = Math.sqrt(1 - z * z);
+      g[i] = Math.cos(t) * r; g[i + 1] = Math.sin(t) * r; g[i + 2] = z;
+    }
+    pts[P] = a; grads[P] = g;
+  });
+  function perlin(x, y, z, P) {
+    const g = grads[P];
+    const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+    const fx = x - ix, fy = y - iy, fz = z - iz;
+    const dot = (i, j, k) => {
+      const o = ((mod(iz + k, P) * P + mod(iy + j, P)) * P + mod(ix + i, P)) * 3;
+      return g[o] * (fx - i) + g[o + 1] * (fy - j) + g[o + 2] * (fz - k);
+    };
+    const u = fade(fx), v = fade(fy), w = fade(fz);
+    return lerp(lerp(lerp(dot(0, 0, 0), dot(1, 0, 0), u), lerp(dot(0, 1, 0), dot(1, 1, 0), u), v),
+                lerp(lerp(dot(0, 0, 1), dot(1, 0, 1), u), lerp(dot(0, 1, 1), dot(1, 1, 1), u), v), w);
+  }
+  function worley(x, y, z, P) {
+    const f = pts[P];
+    const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+    let m = 9;
+    for (let k = -1; k <= 1; k++) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const cx = ix + i, cy = iy + j, cz = iz + k;
+      const o = ((mod(cz, P) * P + mod(cy, P)) * P + mod(cx, P)) * 3;
+      const dx = cx + f[o] - x, dy = cy + f[o + 1] - y, dz = cz + f[o + 2] - z;
+      const d = dx * dx + dy * dy + dz * dz; if (d < m) m = d;
+    }
+    return 1 - Math.min(1, Math.sqrt(m));
+  }
+  const R = new Float32Array(N * N * N), G = new Float32Array(N * N * N);
+  for (let z = 0, n = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, n++) {
+    const u = x / N, v = y / N, w = z / N;
+    const p = perlin(u * 4, v * 4, w * 4, 4) * .6 + perlin(u * 8, v * 8, w * 8, 8) * .28 + perlin(u * 16, v * 16, w * 16, 16) * .12;
+    const wf = worley(u * 4, v * 4, w * 4, 4) * .62 + worley(u * 8, v * 8, w * 8, 8) * .26 + worley(u * 16, v * 16, w * 16, 16) * .12;
+    R[n] = (p * .5 + .5) * .62 + wf * .38;
+    G[n] = wf;
+  }
+  const out = new Uint8Array(N * N * N * 2);
+  [R, G].forEach((A, c) => {
+    let lo = 1e9, hi = -1e9;
+    for (let i = 0; i < A.length; i++) { if (A[i] < lo) lo = A[i]; if (A[i] > hi) hi = A[i]; }
+    for (let i = 0; i < A.length; i++) out[i * 2 + c] = Math.round((A[i] - lo) / (hi - lo) * 255);
+  });
+  return out;
+}
+
+/* ---------- shaders ---------- */
+const VS = `#version 300 es
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const FS = `#version 300 es
+precision highp float;
+precision highp sampler3D;
+uniform vec2 uRes, uOff, uCell;
+uniform float uTime, uRot, uWarp, uFlip, uCover;
+uniform int uFrame;
+uniform vec4 uShape;
+uniform sampler3D uNoise;
+uniform sampler2D uMask;
+out vec4 outColor;
+
+const float T = 0.4;
+const vec3 L = vec3(0.3, 0.86, 0.41);
+const int STEPS = 24;
+const int LSTEPS = 5;
+const float LS = 0.08;
+
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float fbm(vec2 p, float t) {
+  vec3 q = vec3(p, t);
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) {
+    s += a * texture(uNoise, q).r;
+    q = q * 2.03 + vec3(0.31, 0.17, 0.23);
+    a *= 0.5;
+  }
+  return s / 0.9375;
+}
+
+float shapeMask(vec2 p) {
+  vec2 d = p - uShape.xy;
+  float c = cos(uRot), s = sin(uRot);
+  d = mat2(c, s, -s, c) * d / uShape.z;
+  d.x *= uFlip;
+  vec3 wq = vec3(p * 0.45, uTime * 0.02);
+  vec2 w = vec2(texture(uNoise, wq).g, texture(uNoise, wq + vec3(0.5, 0.27, 0.61)).g) - 0.5;
+  d += w * uWarp;
+  vec2 uv = d + 0.5;
+  if (uv.x < 0.005 || uv.y < 0.005 || uv.x > 0.995 || uv.y > 0.995) return 0.0;
+  return texture(uMask, (uCell + vec2(uv.x, 1.0 - uv.y)) * 0.25).r;
+}
+
+float field(vec2 p) {
+  float c = fbm(p * 0.16, uTime * 0.005);
+  float h = smoothstep(uCover, uCover + 0.22, c);
+  if (uShape.w > 0.001) {
+    float r = length((p - uShape.xy) / uShape.z);
+    float sup = uShape.w * (1.0 - smoothstep(0.42, 0.85, r));
+    float lump = texture(uNoise, vec3(p * 0.42, uTime * 0.006 + 0.5)).r;
+    float edge = texture(uNoise, vec3(p * 1.3, uTime * 0.01 + 0.2)).g;
+    float m = shapeMask(p) + (lump - 0.5) * 0.22 + (edge - 0.55) * 0.3;
+    float hs = smoothstep(0.22, 0.62, m - (1.0 - uShape.w) * 0.9) * min(1.0, uShape.w * 3.0);
+    hs *= 0.5 + 0.62 * lump;
+    h = max(h * (1.0 - sup), hs);
+  }
+  return pow(h, 0.6);
+}
+
+float billow(vec3 P) {
+  return texture(uNoise, vec3(P.xy * 0.9, P.z * 0.9 + uTime * 0.012)).g - 0.55;
+}
+float dens(float h, vec3 P) {
+  vec3 dq = vec3(P.xy * 0.9, P.z * 0.9 + uTime * 0.012);
+  float n2 = texture(uNoise, dq * 2.7 + 0.37).g;
+  float e = h * T - abs(P.z) + (billow(P) * 0.22 + (n2 - 0.5) * 0.07) * smoothstep(0.0, 0.2, h);
+  return clamp(e * 14.0, 0.0, 1.0);
+}
+
+void main() {
+  vec2 frag = gl_FragCoord.xy;
+  vec2 uv = frag / uRes;
+  vec2 q = (frag - 0.5 * uRes) / uRes.y * 3.0;
+  vec2 p = q + uOff;
+
+  vec3 zen = vec3(0.25, 0.51, 0.83), hor = vec3(0.75, 0.86, 0.94);
+  vec3 sky = mix(hor, zen, pow(clamp(uv.y, 0.0, 1.0), 0.75));
+  float sd = length((uv - vec2(0.93, 1.1)) * vec2(uRes.x / uRes.y, 1.0));
+  sky += vec3(1.0, 0.96, 0.86) * (0.32 * exp(-sd * 3.2) + 0.1 * exp(-sd * 1.1));
+
+  vec3 col = vec3(0.0);
+  float tr = 1.0;
+  float h0 = field(p);
+  if (h0 > 0.004) {
+    float hl[LSTEPS];
+    for (int j = 0; j < LSTEPS; j++) hl[j] = field(p + L.xy * LS * float(j + 1));
+    vec3 sunC = vec3(1.0, 0.97, 0.92) * 1.08;
+    float zmax = h0 * T + 0.13;
+    float dz = 2.0 * zmax / float(STEPS);
+    float z = zmax - dz * fract(52.9829189 * fract(dot(frag + float(uFrame % 64) * 5.588238, vec2(0.06711056, 0.00583715))));
+    for (int i = 0; i < STEPS; i++) {
+      float d = dens(h0, vec3(p, z));
+      if (d > 0.001) {
+        float sl = 0.0;
+        for (int j = 0; j < LSTEPS; j++) {
+          float zz = z + L.z * LS * float(j + 1);
+          vec3 LP = vec3(p + L.xy * LS * float(j + 1), zz);
+          sl += clamp((hl[j] * T - abs(zz) + billow(LP) * 0.22 * smoothstep(0.0, 0.2, hl[j])) * 14.0, 0.0, 1.0);
+        }
+        float od = sl * LS * 9.0;
+        float lt = exp(-od) * 0.6 + exp(-od * 0.25) * 0.4;
+        float powder = 1.0 - exp(-d * 3.0);
+        vec3 amb = mix(vec3(0.52, 0.61, 0.76), vec3(0.85, 0.9, 0.98), clamp(0.5 + z / T * 0.5, 0.0, 1.0));
+        vec3 S = sunC * lt * (0.55 + 0.45 * powder) + amb * 0.56;
+        float a = exp(-d * 55.0 * dz);
+        col += tr * S * (1.0 - a);
+        tr *= a;
+        if (tr < 0.01) break;
+      }
+      z -= dz;
+    }
+  }
+  col += tr * sky;
+  col = col / (1.0 + max(col - 0.92, 0.0) * 0.6);
+  col += (hash12(frag * 1.7 + 3.1) - 0.5) / 255.0;
+  outColor = vec4(col, 1.0);
+}`;
+
+/* ---------- gl ---------- */
+const sky = $('sky'), fg = $('fg'), fx = fg.getContext('2d');
+const gl = sky.getContext('webgl2', { antialias: false, alpha: false, depth: false });
+let prog, U = {};
+function compile(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+function setupGL() {
+  prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  ['uFrame', 'uRes', 'uOff', 'uCell', 'uTime', 'uRot', 'uWarp', 'uFlip', 'uCover', 'uShape', 'uNoise', 'uMask']
+    .forEach(n => U[n] = gl.getUniformLocation(prog, n));
+  gl.bindVertexArray(gl.createVertexArray());
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+
+  const N = 64, noise = buildNoise(N);
+  const t3 = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_3D, t3);
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.RG8, N, N, N, 0, gl.RG, gl.UNSIGNED_BYTE, noise);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R].forEach(w => gl.texParameteri(gl.TEXTURE_3D, w, gl.REPEAT));
+
+  const mask = buildMaskAtlas();
+  const t2 = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t2);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, mask.size, mask.size, 0, gl.RED, gl.UNSIGNED_BYTE, mask.data);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  gl.uniform1i(U.uNoise, 0);
+  gl.uniform1i(U.uMask, 1);
+}
+
+/* ---------- size + grass ---------- */
+let W = 0, H = 0, DPR = 1, scale = .7, blades = [];
+const GRASS = [
+  ['#7fa889', '#88b192', '#79a183'],
+  ['#4f8556', '#5a9160', '#467a4d', '#64996a'],
+  ['#2f5e38', '#386b40', '#2a5332', '#41763f'],
+];
+function resize() {
+  W = innerWidth; H = innerHeight; DPR = Math.min(2, devicePixelRatio || 1);
+  sky.width = Math.round(W * scale); sky.height = Math.round(H * scale);
+  fg.width = Math.round(W * DPR); fg.height = Math.round(H * DPR);
+  blades = [];
+  GRASS.forEach((cols, layer) => {
+    const gap = [5, 4, 3.2][layer], hk = [.07, .095, .12][layer];
+    for (let x = -12; x < W + 12; x += gap * rand(.6, 1.4)) {
+      blades.push({
+        x, layer, c: (Math.random() * cols.length) | 0,
+        h: H * hk * rand(.45, 1.1) * (1 + .35 * Math.sin(x * .011 + layer)),
+        w: rand(3, 6.5) * (1 + layer * .15),
+        ph: rand(0, 6.28), k: rand(.7, 1.3),
+      });
+    }
+  });
+}
+
+function drawGrass(t, wx) {
+  fx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  fx.clearRect(0, 0, W, H);
+  const base = H + 4;
+  GRASS.forEach((cols, layer) => {
+    cols.forEach((col, ci) => {
+      fx.beginPath();
+      for (const b of blades) {
+        if (b.layer !== layer || b.c !== ci) continue;
+        const gust = Math.sin(t * .7 + b.x * .002) * .5 + .5;
+        const a = (Math.sin(t * 1.3 * b.k + b.ph + b.x * .005) * .07 + wx * (.9 + gust * .6)) * b.k;
+        const bend = Math.sin(a) * b.h, tipX = b.x + bend, tipY = base - Math.cos(a) * b.h;
+        fx.moveTo(b.x - b.w / 2, base);
+        fx.quadraticCurveTo(b.x - b.w * .15 + bend * .35, base - b.h * .55, tipX, tipY);
+        fx.quadraticCurveTo(b.x + b.w * .15 + bend * .35, base - b.h * .55, b.x + b.w / 2, base);
+      }
+      fx.fillStyle = col;
+      fx.fill();
+    });
+  });
+}
+
+/* ---------- sound ---------- */
+const Snd = (() => {
+  let ctx, master, bp, wg, on = false, lastSet = 0;
+  function init() {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
+    const len = ctx.sampleRate * 3, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+    let b = 0;
+    for (let i = 0; i < len; i++) { b = (b + .02 * (Math.random() * 2 - 1)) / 1.02; d[i] = b * 3.5; }
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 420; bp.Q.value = .6;
+    wg = ctx.createGain(); wg.gain.value = .08;
+    src.connect(bp).connect(wg).connect(master); src.start();
+  }
+  return {
+    toggle() {
+      if (!ctx) init();
+      on = !on; if (on) ctx.resume();
+      master.gain.setTargetAtTime(on ? .9 : 0, ctx.currentTime, .4);
+      return on;
+    },
+    level(s, now) {
+      if (!on || now - lastSet < .12) return; lastSet = now;
+      const t = ctx.currentTime;
+      wg.gain.setTargetAtTime(.06 + s * .5, t, .35);
+      bp.frequency.setTargetAtTime(360 + s * 1100, t, .4);
+    },
+    chime() {
+      if (!on) return;
+      const t = ctx.currentTime;
+      [659.25, 987.77].forEach((f, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0, t + i * .09);
+        g.gain.linearRampToValueAtTime(.07, t + i * .09 + .02);
+        g.gain.exponentialRampToValueAtTime(.0001, t + i * .09 + 1.6);
+        o.connect(g).connect(master); o.start(t + i * .09); o.stop(t + i * .09 + 1.7);
+      });
+    },
+  };
+})();
+
+/* ---------- wind ---------- */
+const BASE = [.075, .006];
+const wind = [...BASE], windT = [...BASE];
+const off = [rand(0, 200), rand(0, 200)];
+let drag = null, touched = false;
+fg.addEventListener('pointerdown', e => {
+  drag = { x: e.clientX, y: e.clientY, t: performance.now() };
+  fg.classList.add('drag'); fg.setPointerCapture(e.pointerId);
+  if (!touched) { touched = true; $('hint').classList.add('off'); }
+});
+fg.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const now = performance.now(), dt = Math.max(8, now - drag.t) / 1000;
+  const k = 3 / H * .5;
+  const vx = (e.clientX - drag.x) / dt * k, vy = -(e.clientY - drag.y) / dt * k;
+  windT[0] += (vx - windT[0]) * .35; windT[1] += (vy - windT[1]) * .35;
+  const m = Math.hypot(windT[0], windT[1]);
+  if (m > 1.1) { windT[0] *= 1.1 / m; windT[1] *= 1.1 / m; }
+  drag = { x: e.clientX, y: e.clientY, t: now };
+});
+const endDrag = () => { drag = null; fg.classList.remove('drag'); };
+fg.addEventListener('pointerup', endDrag);
+fg.addEventListener('pointercancel', endDrag);
+$('snd').addEventListener('click', () => { $('snd').textContent = Snd.toggle() ? 'SOUND OFF' : 'SOUND ON'; });
+
+/* ---------- shape scheduler ---------- */
+const FORM = 6, HOLD = PREVIEW ? 1e6 : 6.5, FADE = 7;
+const sh = { idx: 0, x: 0, y: 0, size: 2, rot: 0, flip: 1, t0: null, next: rand(6, 10), said: false, hid: false };
+let bag = [];
+function spawn(clock) {
+  if (!bag.length) bag = SHAPES.map((_, i) => i).sort(() => Math.random() - .5);
+  sh.idx = bag.pop();
+  const g = SHAPES[sh.idx].g;
+  sh.size = rand(1.55, 1.95); sh.rot = rand(-.2, .2);
+  sh.flip = (g === 'face' || g === '❤️' || Math.random() < .5) ? 1 : -1;
+  const lead = PREVIEW ? 0 : FORM + HOLD * .5;
+  const hx = W / H * 1.5 - sh.size * .45;
+  const tx = PREVIEW ? .35 : rand(-.75, .75) * Math.max(.3, hx), ty = PREVIEW ? .25 : rand(.15, .45);
+  sh.x = tx + off[0] - wind[0] * lead; sh.y = ty + off[1] - wind[1] * lead;
+  sh.t0 = PREVIEW ? clock - FORM - 1 : clock; sh.said = false; sh.hid = false;
+}
+function envelope(clock) {
+  if (sh.t0 === null) { if (clock > sh.next) spawn(clock); return [0, .6]; }
+  const t = clock - sh.t0;
+  if (t < FORM) { const s = smooth(t / FORM); return [s, .55 - .45 * s]; }
+  if (t < FORM + HOLD) return [1, .1];
+  if (t < FORM + HOLD + FADE) { const s = smooth((t - FORM - HOLD) / FADE); return [1 - s, .1 + .62 * s]; }
+  sh.t0 = null; sh.next = clock + rand(8, 18);
+  return [0, .6];
+}
+function speech(clock) {
+  if (sh.t0 === null || PREVIEW) return;
+  const t = clock - sh.t0, bub = $('bubble');
+  if (!sh.said && t > FORM - .4) {
+    sh.said = true; bub.textContent = SHAPES[sh.idx].line; bub.classList.add('on'); Snd.chime();
+  }
+  if (sh.said && !sh.hid && t > FORM + 3.4) { sh.hid = true; bub.classList.remove('on'); }
+}
+
+/* ---------- loop ---------- */
+let frameNo = 0, last = performance.now(), clock = 0, simT = rand(0, 100), perfAcc = 0, perfN = 0;
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  clock += dt;
+  if (!drag) { const e = 1 - Math.exp(-dt * .35); windT[0] += (BASE[0] - windT[0]) * e; windT[1] += (BASE[1] - windT[1]) * e; }
+  const e2 = 1 - Math.exp(-dt * 1.6);
+  wind[0] += (windT[0] - wind[0]) * e2; wind[1] += (windT[1] - wind[1]) * e2;
+  const ws = Math.hypot(wind[0], wind[1]);
+  off[0] -= wind[0] * dt; off[1] -= wind[1] * dt;
+  simT += dt * (1 + ws * 2.2);
+
+  const [amt, warp] = envelope(clock);
+  speech(clock);
+  Snd.level(clamp((ws - .07) / .8, 0, 1), clock);
+
+  gl.viewport(0, 0, sky.width, sky.height);
+  gl.uniform2f(U.uRes, sky.width, sky.height);
+  gl.uniform2f(U.uOff, off[0], off[1]);
+  gl.uniform1f(U.uTime, simT);
+  gl.uniform1i(U.uFrame, ++frameNo);
+  gl.uniform1f(U.uCover, .55 + .025 * Math.sin(clock * .013));
+  gl.uniform4f(U.uShape, sh.x, sh.y, sh.size, amt);
+  gl.uniform2f(U.uCell, sh.idx % COLS, (sh.idx / COLS) | 0);
+  gl.uniform1f(U.uRot, sh.rot);
+  gl.uniform1f(U.uFlip, sh.flip);
+  gl.uniform1f(U.uWarp, warp);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  drawGrass(clock, wind[0] * .55);
+
+  perfAcc += dt; perfN++;
+  if (perfN === 90) {
+    if (perfAcc / perfN > 1 / 40 && scale > .38) {
+      scale = Math.max(.36, scale * .85);
+      sky.width = Math.round(W * scale); sky.height = Math.round(H * scale);
+    }
+    perfAcc = 0; perfN = 0;
+  }
+  requestAnimationFrame(frame);
+}
+
+if (!gl) {
+  document.body.insertAdjacentHTML('beforeend', '<div class="nogl">이 브라우저는 WebGL2를 지원하지 않아요</div>');
+} else {
+  setupGL();
+  resize();
+  addEventListener('resize', resize);
+  if (PREVIEW) spawn(0);
+  requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
