@@ -16,7 +16,7 @@
     font-family: 'Noto Sans KR', sans-serif;
     user-select: none;
   }
-  #cv { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
+  #cv { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
   .home-btn, .snd {
     position: fixed; top: 18px; z-index: 20;
     padding: 7px 13px;
@@ -92,32 +92,51 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const ease = t => { t = clamp(t, 0, 1); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
 
-/* ---------- words the clouds can become ---------- */
+/* ---------- words the clouds can become (always a picture, never letters) ---------- */
 const WORDS = [
-  ['토끼', '🐇'], ['고래', '🐋'], ['코끼리', '🐘'], ['공룡', '🦕'], ['고양이', '🐈'], ['강아지', '🐕'],
-  ['멍멍이', '🐕'], ['거북', '🐢'], ['달팽이', '🐌'], ['새', '🕊️'], ['비둘기', '🕊️'], ['물고기', '🐟'],
-  ['기린', '🦒'], ['낙타', '🐪'], ['하트', '❤️'], ['사랑', '❤️'], ['얼굴', 'face'], ['웃는', 'face'],
-  ['스마일', 'face'], ['별', '⭐'], ['달', '🌙'], ['나무', '🌳'], ['집', '🏠'], ['배', '⛵'], ['돛단배', '⛵'],
-  ['비행기', '✈️'], ['곰', '🐻'], ['돼지', '🐖'], ['양', '🐑'], ['말', '🐎'], ['오리', '🦆'], ['닭', '🐓'],
-  ['병아리', '🐤'], ['용', '🐉'], ['뱀', '🐍'], ['꽃', '🌸'], ['버섯', '🍄'], ['사과', '🍎'], ['우산', '☂️'],
-  ['손', '✋'], ['발자국', '🐾'], ['나비', '🦋'], ['문어', '🐙'], ['게', '🦀'], ['쥐', '🐁'], ['다람쥐', '🐿️'],
-  ['여우', '🦊'], ['사자', '🦁'], ['호랑이', '🐅'], ['소', '🐄'], ['코뿔소', '🦏'], ['하마', '🦛'], ['펭귄', '🐧'],
-  ['부엉이', '🦉'], ['올빼미', '🦉'], ['백조', '🦢'], ['고슴도치', '🦔'], ['악어', '🐊'], ['상어', '🦈'],
-  ['돌고래', '🐬'], ['로켓', '🚀'], ['자동차', '🚗'], ['차', '🚗'], ['기차', '🚂'], ['자전거', '🚲'],
-  ['구름', '☁️'], ['해', '☀️'], ['산', '⛰️'], ['아이스크림', '🍦'], ['케이크', '🍰'], ['풍선', '🎈'],
-  ['왕관', '👑'], ['모자', '🎩'], ['신발', '👟'], ['열쇠', '🔑'], ['기타', '🎸'], ['유령', '👻'], ['귀신', '👻'],
+  ['토끼', '🐇'], ['고래', '🐋'], ['코끼리', '🐘'], ['공룡', '🦕'], ['티라노', '🦖'], ['고양이', '🐈'], ['냥이', '🐈'],
+  ['강아지', '🐕'], ['개', '🐕'], ['멍멍이', '🐕'], ['푸들', '🐩'], ['거북', '🐢'], ['달팽이', '🐌'], ['새', '🕊️'],
+  ['비둘기', '🕊️'], ['물고기', '🐟'], ['생선', '🐟'], ['열대어', '🐠'], ['복어', '🐡'], ['기린', '🦒'], ['낙타', '🐪'],
+  ['하트', '❤️'], ['사랑', '❤️'], ['얼굴', 'face'], ['웃는', 'face'], ['스마일', 'face'], ['사람', '🧍'],
+  ['별', '⭐'], ['달', '🌙'], ['초승달', '🌙'], ['나무', '🌳'], ['야자', '🌴'], ['선인장', '🌵'], ['집', '🏠'],
+  ['성', '🏰'], ['배', '⛵'], ['돛단배', '⛵'], ['요트', '⛵'], ['비행기', '✈️'], ['헬리콥터', '🚁'], ['곰', '🐻'],
+  ['곰돌이', '🧸'], ['인형', '🧸'], ['판다', '🐼'], ['돼지', '🐖'], ['양', '🐑'], ['염소', '🐐'], ['말', '🐎'],
+  ['유니콘', '🦄'], ['오리', '🦆'], ['닭', '🐓'], ['병아리', '🐤'], ['용', '🐉'], ['뱀', '🐍'], ['꽃', '🌸'],
+  ['장미', '🌹'], ['튤립', '🌷'], ['해바라기', '🌻'], ['네잎클로버', '🍀'], ['클로버', '🍀'], ['나뭇잎', '🍁'],
+  ['버섯', '🍄'], ['사과', '🍎'], ['배추', '🥬'], ['당근', '🥕'], ['바나나', '🍌'], ['포도', '🍇'], ['딸기', '🍓'],
+  ['수박', '🍉'], ['체리', '🍒'], ['파인애플', '🍍'], ['레몬', '🍋'], ['복숭아', '🍑'], ['우산', '☂️'], ['손', '✋'],
+  ['발자국', '🐾'], ['발', '🦶'], ['나비', '🦋'], ['벌', '🐝'], ['무당벌레', '🐞'], ['개미', '🐜'], ['문어', '🐙'],
+  ['오징어', '🦑'], ['게', '🦀'], ['새우', '🦐'], ['쥐', '🐁'], ['햄스터', '🐹'], ['다람쥐', '🐿️'], ['여우', '🦊'],
+  ['늑대', '🐺'], ['사자', '🦁'], ['호랑이', '🐅'], ['표범', '🐆'], ['소', '🐄'], ['코뿔소', '🦏'], ['하마', '🦛'],
+  ['펭귄', '🐧'], ['부엉이', '🦉'], ['올빼미', '🦉'], ['백조', '🦢'], ['독수리', '🦅'], ['앵무새', '🦜'],
+  ['공작', '🦚'], ['플라밍고', '🦩'], ['고슴도치', '🦔'], ['악어', '🐊'], ['상어', '🦈'], ['돌고래', '🐬'],
+  ['물개', '🦭'], ['캥거루', '🦘'], ['원숭이', '🐒'], ['고릴라', '🦍'], ['개구리', '🐸'], ['박쥐', '🦇'],
+  ['로켓', '🚀'], ['자동차', '🚗'], ['차', '🚗'], ['버스', '🚌'], ['기차', '🚂'], ['자전거', '🚲'], ['오토바이', '🛵'],
+  ['구름', '☁️'], ['해', '☀️'], ['태양', '☀️'], ['산', '⛰️'], ['화산', '🌋'], ['무지개', '🌈'], ['번개', '⚡'],
+  ['눈사람', '⛄'], ['눈송이', '❄️'], ['아이스크림', '🍦'], ['케이크', '🍰'], ['컵케이크', '🧁'], ['도넛', '🍩'],
+  ['빵', '🍞'], ['피자', '🍕'], ['햄버거', '🍔'], ['치킨', '🍗'], ['닭다리', '🍗'], ['주먹밥', '🍙'], ['삼각김밥', '🍙'],
+  ['사탕', '🍬'], ['막대사탕', '🍭'], ['커피', '☕'], ['컵', '☕'], ['풍선', '🎈'], ['왕관', '👑'], ['모자', '🎩'],
+  ['신발', '👟'], ['장화', '👢'], ['양말', '🧦'], ['티셔츠', '👕'], ['안경', '👓'], ['열쇠', '🔑'], ['기타', '🎸'],
+  ['종', '🔔'], ['전구', '💡'], ['가위', '✂️'], ['연필', '✏️'], ['리본', '🎀'], ['선물', '🎁'], ['유령', '👻'],
+  ['귀신', '👻'], ['외계인', '👽'], ['로봇', '🤖'], ['해골', '💀'], ['닻', '⚓'], ['지구', '🌍'], ['다이아', '💎'],
 ].sort((a, b) => b[0].length - a[0].length);
+const NAME_OF = {};
+for (const [k, g] of WORDS) if (!NAME_OF[g] || k.length < NAME_OF[g].length) NAME_OF[g] = k;
+const FALLBACK = ['🐇', '🐋', '🐘', '🦕', '🐢', '🐌', '🐟', '🦆', '🐻', '🍄', '⛵', '❤️', '🐈', '🐕'];
 
 function lookup(text) {
   const t = text.trim();
-  const emo = t.match(/\p{Extended_Pictographic}/u);
-  if (emo) return { g: emo[0], label: t };
-  for (const [k, g] of WORDS) if (t.includes(k)) return { g, label: k };
-  return { g: null, label: t };
+  const emo = t.match(/\p{Extended_Pictographic}️?/u);
+  if (emo) return { g: emo[0], label: NAME_OF[emo[0]] || NAME_OF[emo[0].replace('️', '')] || '그거', known: true };
+  for (const [k, g] of WORDS) if (t.includes(k)) return { g, label: k, known: true };
+  let h = 7;
+  for (const ch of t) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  const g = FALLBACK[h % FALLBACK.length];
+  return { g, label: NAME_OF[g], known: false, typed: t };
 }
 const hasBatchim = w => { const c = w.charCodeAt(w.length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0; };
 
-/* ---------- silhouette of a word -> grid mask + thickness ---------- */
+/* ---------- silhouette of a picture -> soft mask fields ---------- */
 const MS = 128;
 function drawFace(c, s) {
   c.fillStyle = '#000';
@@ -129,237 +148,280 @@ function drawFace(c, s) {
   c.beginPath(); c.arc(s / 2, s * .5, s * .2, .4, Math.PI - .4); c.stroke();
   c.globalCompositeOperation = 'source-over';
 }
-function silhouette(item) {
+function boxBlur(src, r) {
+  const n = MS, a = Float32Array.from(src), b = new Float32Array(n * n), k = 1 / (2 * r + 1);
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < n; y++) {
+      let s = 0;
+      for (let x = -r; x <= r; x++) if (x >= 0 && x < n) s += a[y * n + x];
+      for (let x = 0; x < n; x++) {
+        b[y * n + x] = s * k;
+        if (x + r + 1 < n) s += a[y * n + x + r + 1];
+        if (x - r >= 0) s -= a[y * n + x - r];
+      }
+    }
+    for (let x = 0; x < n; x++) {
+      let s = 0;
+      for (let y = -r; y <= r; y++) if (y >= 0 && y < n) s += b[y * n + x];
+      for (let y = 0; y < n; y++) {
+        a[y * n + x] = s * k;
+        if (y + r + 1 < n) s += b[(y + r + 1) * n + x];
+        if (y - r >= 0) s -= b[(y - r) * n + x];
+      }
+    }
+  }
+  return a;
+}
+const SIL = {};
+function silhouette(g) {
+  if (g in SIL) return SIL[g];
   const S = 512, tmp = document.createElement('canvas'); tmp.width = tmp.height = S;
   const tc = tmp.getContext('2d', { willReadFrequently: true });
   tc.textAlign = 'center'; tc.textBaseline = 'middle'; tc.fillStyle = '#000';
-  if (item.g === 'face') drawFace(tc, S);
-  else if (item.g) {
+  if (g === 'face') drawFace(tc, S);
+  else {
     tc.font = '380px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
-    tc.fillText(item.g, S / 2, S / 2 + 14);
-  } else {
-    const n = [...item.label].length;
-    tc.font = `900 ${Math.round(Math.min(330, 900 / Math.max(1, n)))}px "Noto Sans KR",sans-serif`;
-    tc.fillText(item.label, S / 2, S / 2 + 10);
+    tc.fillText(g, S / 2, S / 2 + 14);
   }
   const d = tc.getImageData(0, 0, S, S).data;
   let x0 = S, y0 = S, x1 = 0, y1 = 0;
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     if (d[(y * S + x) * 4 + 3] > 60) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   }
-  if (x1 <= x0) return null;
-  const bw = x1 - x0, bh = y1 - y0, k = MS * .9 / Math.max(bw, bh);
-  const g = document.createElement('canvas'); g.width = g.height = MS;
-  const gc = g.getContext('2d', { willReadFrequently: true });
+  if (x1 - x0 < 40 || y1 - y0 < 40) return (SIL[g] = null);
+  const bw = x1 - x0, bh = y1 - y0, k = MS * .8 / Math.max(bw, bh);
+  const gcv = document.createElement('canvas'); gcv.width = gcv.height = MS;
+  const gc = gcv.getContext('2d', { willReadFrequently: true });
   gc.drawImage(tmp, x0, y0, bw, bh, (MS - bw * k) / 2, (MS - bh * k) / 2, bw * k, bh * k);
   const a = gc.getImageData(0, 0, MS, MS).data, m = new Float32Array(MS * MS);
-  for (let i = 0; i < m.length; i++) m[i] = a[i * 4 + 3] / 255;
-  gc.filter = 'blur(6px)'; gc.clearRect(0, 0, MS, MS);
-  gc.drawImage(tmp, x0, y0, bw, bh, (MS - bw * k) / 2, (MS - bh * k) / 2, bw * k, bh * k);
-  const b = gc.getImageData(0, 0, MS, MS).data, th = new Float32Array(MS * MS);
-  for (let i = 0; i < th.length; i++) th[i] = b[i * 4 + 3] / 255;
-  return { m, th, aspect: bw / bh };
+  for (let i = 0; i < m.length; i++) m[i] = a[i * 4 + 3] > 40 ? 1 : 0;
+  return (SIL[g] = { m, soft: boxBlur(m, 5), tight: boxBlur(m, 2), aspect: bw / bh });
 }
 
-/* sample puff targets inside a silhouette, in units of the shape size (-.5..5) */
-function sampleShape(sil, step, minTh, rBase, rGain, jit) {
-  const pts = [];
-  for (let gy = 0; gy < MS; gy += step) for (let gx = 0; gx < MS; gx += step) {
-    const x = gx + step / 2 + rand(-jit, jit), y = gy + step / 2 + rand(-jit, jit);
-    const i = clamp(y | 0, 0, MS - 1) * MS + clamp(x | 0, 0, MS - 1);
-    const th = sil.th[i];
-    if ((minTh ? th : sil.m[i]) < (minTh || .5)) continue;
-    pts.push({ x: x / MS - .5, y: .5 - y / MS, r: (rBase + rGain * smooth((th - .4) / .55)) * rand(.85, 1.2), th });
-  }
-  return pts;
-}
-
-/* ---------- puff sprites: soft, ragged blobs in a few tones ---------- */
-const SZ = 128, SS = 4, TONES = [[150, 164, 188], [186, 197, 215], [218, 225, 236], [255, 253, 247]];
-const SPR = TONES.map(() => []);
+/* ---------- tileable noise texture, made once ---------- */
+const NT = 256, NOISE = new Float32Array(NT * NT);
 function hash2(x, y, s) {
   let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 }
-function vnoise(x, y, s) {
+function vnoiseP(x, y, P, s) {
   const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
   const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  const a = hash2(xi, yi, s), b = hash2(xi + 1, yi, s), c = hash2(xi, yi + 1, s), d = hash2(xi + 1, yi + 1, s);
+  const x0 = ((xi % P) + P) % P, y0 = ((yi % P) + P) % P, x1 = (x0 + 1) % P, y1 = (y0 + 1) % P;
+  const a = hash2(x0, y0, s), b = hash2(x1, y0, s), c = hash2(x0, y1, s), d = hash2(x1, y1, s);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
-const fbm = (x, y, s) => vnoise(x, y, s) * .5 + vnoise(x * 2.1, y * 2.1, s + 3) * .28 + vnoise(x * 4.3, y * 4.3, s + 9) * .14 + vnoise(x * 8.7, y * 8.7, s + 17) * .08;
-function makeSprites() {
-  for (let s = 0; s < SS; s++) {
-    const seed = s * 37 + 11, A = new Float32Array(SZ * SZ);
-    for (let y = 0; y < SZ; y++) for (let x = 0; x < SZ; x++) {
-      const dx = (x + .5) / SZ * 2 - 1, dy = (y + .5) / SZ * 2 - 1, d = Math.hypot(dx, dy);
-      const n = fbm(dx * 2.2 + 5, dy * 2.2 + 5, seed);
-      const edge = .62 + (n - .5) * .55;
-      A[y * SZ + x] = Math.pow(smooth((edge - d) / .5 + .15), 1.4) * smooth((1 - d) / .12);
-    }
-    TONES.forEach((col, t) => {
-      const cv = document.createElement('canvas'); cv.width = cv.height = SZ;
-      const c = cv.getContext('2d'), img = c.createImageData(SZ, SZ), D = img.data;
-      for (let i = 0; i < A.length; i++) { D[i * 4] = col[0]; D[i * 4 + 1] = col[1]; D[i * 4 + 2] = col[2]; D[i * 4 + 3] = A[i] * 255; }
-      c.putImageData(img, 0, 0);
-      SPR[t][s] = cv;
-    });
+function makeNoise() {
+  const oct = [[6, .5], [12, .26], [24, .15], [48, .09]];
+  let lo = Infinity, hi = -Infinity;
+  for (let y = 0; y < NT; y++) for (let x = 0; x < NT; x++) {
+    let v = 0;
+    for (const [P, amp] of oct) v += vnoiseP(x / NT * P, y / NT * P, P, P * 13) * amp;
+    NOISE[y * NT + x] = v; lo = Math.min(lo, v); hi = Math.max(hi, v);
   }
+  for (let i = 0; i < NOISE.length; i++) NOISE[i] = (NOISE[i] - lo) / (hi - lo);
 }
 
-/* ---------- world: clouds float on a plane above the meadow ---------- */
-const HC = 1, CLOUDS = [], DRIFT = -.022, UP_PITCH = .62;
-let W = 0, H = 0, F = 1, pitch = .05, ca = 1, sa = 0;
-const xlimOf = z => Math.max(2.5, .75 * z + 2);
-function setPitch(a) { pitch = a; ca = Math.cos(a); sa = Math.sin(a); }
-function proj(x, y, z) {
-  const cy = y * ca - z * sa, cz = y * sa + z * ca;
-  return { x: W / 2 + x / cz * F, y: H / 2 - cy / cz * F, z: cz };
-}
-const seedOf = () => Math.random() * SS | 0;
-
-function makeCumulus(s) {
-  const puffs = [], lobes = 3 + (Math.random() * 3 | 0), width = s * rand(1.2, 1.9);
-  let hmax = 0;
+/* ---------- a cloud is one density field: soft blobs and picture masks summed together ---------- */
+function cumulusShape() {
+  const comps = [], lobes = 3 + (Math.random() * 3 | 0), width = rand(1.8, 2.8);
   for (let i = 0; i < lobes; i++) {
-    const u = i / (lobes - 1) - .5, lx = u * width + rand(-.1, .1) * s, lz = rand(-.15, .15) * s;
-    const h = s * rand(.32, .5) * (1.25 - Math.abs(u) * 1.1);
-    hmax = Math.max(hmax, h + s * .2);
-    puffs.push({ ox: lx, oy: h * .45, oz: lz, r: s * rand(.3, .38) * (1.1 - Math.abs(u) * .5), seed: seedOf() });
-    for (let k = 0, n = 3 + (Math.random() * 4 | 0); k < n; k++) {
-      const a = rand(.25, Math.PI - .25);
-      puffs.push({ ox: lx + Math.cos(a) * s * .3, oy: h * .5 + Math.sin(a) * h * .75, oz: lz + rand(-.12, .12) * s, r: s * rand(.16, .24), seed: seedOf() });
+    const u = i / (lobes - 1) - .5, lx = u * width + rand(-.1, .1);
+    const h = rand(.55, .85) * (1.15 - Math.abs(u) * 1.1);
+    const cy = .2 + h * .55;
+    comps.push({ t: 'p', x: lx, y: cy, r: rand(.36, .44) * (1.1 - Math.abs(u) * .45), g: 1 });
+    for (let k = 0, n = 2 + (Math.random() * 3 | 0); k < n; k++) {
+      const a = rand(.35, Math.PI - .35);
+      comps.push({ t: 'p', x: lx + Math.cos(a) * .32, y: cy + Math.sin(a) * h * .5, r: rand(.2, .3), g: rand(.7, 1) });
     }
   }
-  for (let k = 0; k < 4; k++) puffs.push({ ox: (k / 3 - .5) * width * .85, oy: s * .1, oz: rand(-.15, .15) * s, r: s * rand(.2, .26), seed: seedOf() });
-  for (const p of puffs) p.sh = clamp(p.oy / hmax + rand(-.06, .06), 0, 1);
-  return puffs;
+  for (let k = 0; k < 6; k++) comps.push({ t: 'p', x: (k / 5 - .5) * width * .9, y: .2, r: rand(.24, .3), g: 1 });
+  return { comps, base: .04 };
+}
+function interiorPuffs(sil, cx, cy, size, step, r, g) {
+  const out = [];
+  for (let y = step / 2; y < MS; y += step) for (let x = step / 2; x < MS; x += step) {
+    const px = x + rand(-step * .3, step * .3), py = y + rand(-step * .3, step * .3);
+    if (sil.tight[(py | 0) * MS + (px | 0)] < .75) continue;
+    out.push({ t: 'p', x: cx + (px / MS - .5) * size, y: cy + (.5 - py / MS) * size, r: r * size * rand(.8, 1.2), g });
+  }
+  return out;
+}
+function hintShape(g) {
+  const sil = silhouette(g);
+  if (!sil) return cumulusShape();
+  const size = 2.6, cx = 0, cy = size * .45;
+  return { comps: [{ t: 's', sil, w: 'soft', cx, cy, size, g: 1.25 }, ...interiorPuffs(sil, cx, cy, size, 18, .09, .35)], base: null };
+}
+function targetShape(sil, cx, cy, size) {
+  return { comps: [{ t: 's', sil, w: 'tight', cx, cy, size, g: 1.15 }, ...interiorPuffs(sil, cx, cy, size, 13, .065, .3)], base: null };
+}
+function bboxOf(shape) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const c of shape.comps) {
+    const e = c.t === 'p' ? c.r * 2 : c.size * .5;
+    x0 = Math.min(x0, c.x !== undefined ? c.x - e : c.cx - e); x1 = Math.max(x1, (c.x ?? c.cx) + e);
+    y0 = Math.min(y0, (c.y ?? c.cy) - e); y1 = Math.max(y1, (c.y ?? c.cy) + e);
+  }
+  if (shape.base !== null) y0 = Math.max(y0, shape.base - .05);
+  return { x0, y0, x1, y1 };
+}
+function unionBox(a, b) { return { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) }; }
+function gridFor(bb, R, maxPx) {
+  const bw = bb.x1 - bb.x0, bh = bb.y1 - bb.y0;
+  R = Math.min(R, Math.sqrt(maxPx / (bw * bh)));
+  return { bx0: bb.x0, by1: bb.y1, R, w: Math.max(2, Math.ceil(bw * R)), h: Math.max(2, Math.ceil(bh * R)) };
+}
+function makeField(shape, G) {
+  const { bx0, by1, R, w, h } = G, D = new Float32Array(w * h);
+  for (const c of shape.comps) {
+    if (c.t === 'p') {
+      const e = c.r * 2, ir2 = 1 / (c.r * c.r);
+      const i0 = Math.max(0, Math.floor((c.x - e - bx0) * R)), i1 = Math.min(w - 1, Math.ceil((c.x + e - bx0) * R));
+      const j0 = Math.max(0, Math.floor((by1 - c.y - e) * R)), j1 = Math.min(h - 1, Math.ceil((by1 - c.y + e) * R));
+      for (let j = j0; j <= j1; j++) {
+        const dy = by1 - (j + .5) / R - c.y;
+        for (let i = i0; i <= i1; i++) {
+          const dx = bx0 + (i + .5) / R - c.x, q = (dx * dx + dy * dy) * ir2;
+          if (q < 4) D[j * w + i] += c.g * Math.exp(-q);
+        }
+      }
+    } else {
+      const A = c.sil[c.w], e = c.size * .5;
+      const i0 = Math.max(0, Math.floor((c.cx - e - bx0) * R)), i1 = Math.min(w - 1, Math.ceil((c.cx + e - bx0) * R));
+      const j0 = Math.max(0, Math.floor((by1 - c.cy - e) * R)), j1 = Math.min(h - 1, Math.ceil((by1 - c.cy + e) * R));
+      for (let j = j0; j <= j1; j++) {
+        const my = (.5 - (by1 - (j + .5) / R - c.cy) / c.size) * MS - .5;
+        const yi = Math.floor(my), fy = my - yi;
+        if (yi < 0 || yi >= MS - 1) continue;
+        for (let i = i0; i <= i1; i++) {
+          const mx = ((bx0 + (i + .5) / R - c.cx) / c.size + .5) * MS - .5;
+          const xi = Math.floor(mx), fx = mx - xi;
+          if (xi < 0 || xi >= MS - 1) continue;
+          const k = yi * MS + xi;
+          const v = (A[k] * (1 - fx) + A[k + 1] * fx) * (1 - fy) + (A[k + MS] * (1 - fx) + A[k + MS + 1] * fx) * fy;
+          D[j * w + i] += v * c.g;
+        }
+      }
+    }
+  }
+  if (shape.base !== null) for (let j = 0; j < h; j++) {
+    const f = smooth((by1 - (j + .5) / R - shape.base) / .14);
+    if (f < 1) for (let i = 0; i < w; i++) D[j * w + i] *= f;
+  }
+  return D;
 }
 
-/* a cloud that already looks a little like something */
+/* light comes from the upper right; density between a pixel and the sun shades it */
+const C_SH = [146, 160, 188], C_MID = [212, 220, 233], C_LIT = [255, 253, 248];
+function paint(D, G, nox, noy, img) {
+  const { bx0, by1, R, w, h } = G, P = img.data;
+  const OX = [], OY = [];
+  for (const s of [.07, .17, .32, .52]) { OX.push(Math.round(s * R * .45)); OY.push(Math.round(-s * R * .89)); }
+  for (let j = 0; j < h; j++) {
+    const uy = by1 - (j + .5) / R, rel = j / h, ty = ((-uy * 64 + noy) | 0) & 255, ty2 = ((-uy * 150 + noy * 3) | 0) & 255;
+    for (let i = 0; i < w; i++) {
+      const k = j * w + i, o = k * 4, d = D[k];
+      if (d < .1) { P[o + 3] = 0; continue; }
+      const ux = bx0 + (i + .5) / R;
+      const n = NOISE[ty * NT + (((ux * 64 + nox) | 0) & 255)];
+      const n2 = NOISE[ty2 * NT + (((ux * 150 + nox * 3) | 0) & 255)];
+      const dd = d + (n - .5) * .62 * smooth(d * 2.2) + (n2 - .5) * .12;
+      const a = smooth((dd - .42) / .26);
+      if (a <= 0) { P[o + 3] = 0; continue; }
+      let occ = 0;
+      for (let s = 0; s < 4; s++) {
+        const x = i + OX[s], y = j + OY[s];
+        if (x >= 0 && x < w && y >= 0 && y < h) occ += clamp(D[y * w + x] - .35, 0, 1);
+      }
+      const lit = 1 - occ * .16;
+      let b = .2 + .8 * lit + (n2 - .5) * .18 + (n - .5) * .1 + (1 - a) * .14 - rel * rel * .24;
+      b = clamp(b, 0, 1);
+      let c0 = C_SH, c1 = C_MID, f = b * 2;
+      if (b > .5) { c0 = C_MID; c1 = C_LIT; f = b * 2 - 1; }
+      P[o] = c0[0] + (c1[0] - c0[0]) * f;
+      P[o + 1] = c0[1] + (c1[1] - c0[1]) * f;
+      P[o + 2] = c0[2] + (c1[2] - c0[2]) * f;
+      P[o + 3] = a * 255;
+    }
+  }
+}
+
+/* ---------- camera: look around freely (yaw + pitch) ---------- */
+const HC = 1, L = 18, CLOUDS = [], DRIFT = -.03;
+const A0 = .05, A1 = .55, TILT_AT = 1.6, TILT_DUR = 5.2, PMIN = -.05, PMAX = 1.35;
+let W = 0, H = 0, F = 1, dpr = 1, now = 0, selected = null;
+let yaw = 0, pitch = A0, tYaw = 0, tPitch = A0, cyw = 1, syw = 0, ca = 1, sa = 0;
+function setView(y, p) { yaw = y; pitch = p; cyw = Math.cos(y); syw = Math.sin(y); ca = Math.cos(p); sa = Math.sin(p); }
+function proj(x, y, z) {
+  const rx = x * cyw - z * syw, rz = x * syw + z * cyw;
+  const cy = y * ca - rz * sa, cz = y * sa + rz * ca;
+  return { x: W / 2 + rx / cz * F, y: H / 2 - cy / cz * F, z: cz };
+}
+
+/* ---------- clouds scattered all around the meadow ---------- */
 const HINTS = ['🐇', '🐋', '🐘', '🦕', '🐈', '🐕', '🐢', '🐌', '🕊️', '🐟', '❤️', 'face', '🍄', '⛵', '🐻', '🦆'];
-const SIL = {};
-function silOf(g) { return SIL[g] || (SIL[g] = silhouette({ g })); }
-function billboard(pts, wsz, a, base) {
-  const c = Math.cos(a), s = Math.sin(a);
-  return pts.map(p => {
-    const depth = -p.th * .07 * wsz;
-    return {
-      ox: p.x * wsz, oy: base + p.y * wsz * c + depth * s, oz: -p.y * wsz * s + depth * c,
-      r: p.r * wsz, sh: clamp((p.y + .5) * .75 + p.th * .3 + rand(-.05, .05), 0, 1), seed: seedOf(),
-    };
-  });
-}
-function makeShapeCloud(s, g) {
-  const sil = silOf(g);
-  if (!sil) return makeCumulus(s);
-  const pts = sampleShape(sil, 12, .3, .085, .05, 3.5);
-  return billboard(pts, s * 2.4, UP_PITCH, s * .9);
-}
-function newCloud(x, z) {
-  const s = rand(.34, .6) * (1 + z * .04);
-  const hint = Math.random() < .45 ? HINTS[Math.random() * HINTS.length | 0] : null;
-  return { x, z, s, hint, puffs: hint ? makeShapeCloud(s, hint) : makeCumulus(s), morph: null, label: null, bmp: null };
-}
-function reshape(c) {
-  const n = newCloud(c.x, c.z);
-  Object.assign(c, { s: n.s, hint: n.hint, puffs: n.puffs, morph: null, label: null, bmp: null });
+const distOf = c => Math.hypot(c.x, c.z, c.h);
+function newShape(c) {
+  c.hint = Math.random() < .4 ? HINTS[Math.random() * HINTS.length | 0] : null;
+  c.shape = c.hint ? hintShape(c.hint) : cumulusShape();
+  c.s = rand(.3, .48) * (1 + distOf(c) * .035);
+  c.morph = null; c.label = null; c.fd = null; c.bmp = null;
+  c.nox = Math.random() * 256; c.noy = Math.random() * 256;
 }
 function seedClouds() {
   CLOUDS.length = 0;
-  for (let i = 0; i < 40; i++) {
-    const z = i < 8 ? rand(0, 2.6) : Math.pow(Math.random(), .8) * 17 - 1.4, xl = xlimOf(z);
-    const c = newCloud(rand(-xl, xl), z);
-    if (CLOUDS.some(o => Math.abs(o.z - c.z) < .9 && Math.abs(o.x - c.x) < 1)) { i--; continue; }
+  let tries = 0;
+  while (CLOUDS.length < 170 && tries++ < 4000) {
+    const c = { x: rand(-L, L), z: rand(-L, L), h: HC * rand(.85, 1.9) };
+    const d = distOf(c);
+    if (Math.hypot(c.x, c.z) < 1.1 || d < 2.3 || d > L * 1.3) continue;
+    if (CLOUDS.some(o => Math.hypot(o.x - c.x, o.z - c.z) < .9 + d * .07)) continue;
+    newShape(c);
     CLOUDS.push(c);
   }
 }
 function driftClouds(dt) {
   for (const c of CLOUDS) {
     c.x += DRIFT * dt;
-    const xl = xlimOf(c.z);
-    if (c.x < -xl) { c.x += xl * 2; if (!c.morph || c.morph.done) reshape(c); }
-  }
-}
-
-/* ---------- morph: the puffs slowly settle into the silhouette ---------- */
-const MORPH_DUR = 8;
-function shapeTargets(c, sil) {
-  const cen = proj(c.x, HC, c.z);
-  const wsz = Math.min(H * .46, W * .4) * cen.z / F;
-  let mx = 0, my = 0, mz = 0;
-  for (const p of c.puffs) { mx += p.ox; my += p.oy; mz += p.oz; }
-  const n = c.puffs.length || 1;
-  const T = billboard(sampleShape(sil, 6, 0, .036, .034, 1.5), wsz, pitch, 0);
-  for (const t of T) { t.ox += mx / n; t.oy += my / n; t.oz += mz / n; }
-  return T;
-}
-const up2 = p => [p.ox, p.oy * ca - p.oz * sa];
-function startMorph(c, sil, label, known) {
-  if (c.morph && !c.morph.done) settle(c);
-  const T = shapeTargets(c, sil), src = c.puffs, used = new Uint8Array(src.length), items = [];
-  const S2 = src.map(up2);
-  let far = 0;
-  for (const t of T) {
-    const [tx, ty] = up2(t);
-    let best = 0, bd = Infinity;
-    for (let i = 0; i < src.length; i++) {
-      const d = (S2[i][0] - tx) ** 2 + (S2[i][1] - ty) ** 2 + (used[i] ? .02 : 0);
-      if (d < bd) { bd = d; best = i; }
+    if (c.x < -L) {
+      c.x += L * 2;
+      if (Math.hypot(c.x, c.z) < 1.1 || (c.morph && !c.morph.done)) continue;
+      newShape(c);
     }
-    const a = src[best], first = !used[best];
-    used[best] = 1;
-    const dist = Math.hypot(tx - S2[best][0], ty - S2[best][1]);
-    far = Math.max(far, dist);
-    items.push({ a: { ...a, r: first ? a.r : 0 }, b: t, d: dist });
   }
-  src.forEach((a, i) => {
-    if (used[i]) return;
-    const [sx, sy] = S2[i];
-    let bt = T[0], bd = Infinity;
-    for (const t of T) { const [tx, ty] = up2(t); const d = (sx - tx) ** 2 + (sy - ty) ** 2; if (d < bd) { bd = d; bt = t; } }
-    items.push({ a, b: { ...bt, r: 0, sh: a.sh }, d: 0 });
-  });
-  for (const it of items) it.d = far ? it.d / far * 2.2 + rand(0, .6) : rand(0, .6);
-  c.morph = { t0: now, items, done: false, label, known };
-  c.label = label;
-}
-function settle(c) {
-  c.puffs = c.morph.items.filter(it => it.b.r > 0).map(it => ({ ...it.b }));
-  c.morph.done = true;
-}
-function morphPuffs(c, t) {
-  const m = c.morph, out = [];
-  let all = true;
-  for (const it of m.items) {
-    const k = ease((t - m.t0 - it.d) / (MORPH_DUR - 2.8));
-    if (k < 1) all = false;
-    const w = Math.sin(k * Math.PI) * .04 * it.b.r / .05;
-    out.push({
-      ox: it.a.ox + (it.b.ox - it.a.ox) * k + Math.sin(t * 1.3 + it.d * 5) * w,
-      oy: it.a.oy + (it.b.oy - it.a.oy) * k + Math.cos(t * 1.1 + it.d * 4) * w,
-      oz: it.a.oz + (it.b.oz - it.a.oz) * k,
-      r: it.a.r + (it.b.r - it.a.r) * k,
-      sh: it.a.sh + (it.b.sh - it.a.sh) * k,
-      seed: it.b.seed,
-    });
-  }
-  if (all) { settle(c); onMorphDone(c); return c.puffs; }
-  return out;
 }
 
-/* ---------- drawing ---------- */
+/* paint a cloud's field into its own small canvas; redo only when its on-screen size changes a lot */
+const MAXPX = 150000;
+function wantR(c) { return clamp(c.s / distOf(c) * F * dpr * .7, 14, 130); }
+function ensureBitmap(c) {
+  const R = wantR(c);
+  if (c.bmp && c.bmp.R0 / R < 1.5 && c.bmp.R0 / R > .67) return c.bmp;
+  const bb = bboxOf(c.shape), G = gridFor(bb, R, MAXPX);
+  c.fd = { G, D: makeField(c.shape, G) };
+  return (c.bmp = toBitmap(c, c.fd.D, G, R));
+}
+function toBitmap(c, D, G, R0, b) {
+  b = b || { cv: document.createElement('canvas') };
+  if (b.cv.width !== G.w || b.cv.height !== G.h) { b.cv.width = G.w; b.cv.height = G.h; b.img = null; }
+  const o = b.cv.getContext('2d');
+  if (!b.img) b.img = o.createImageData(G.w, G.h);
+  paint(D, G, c.nox, c.noy, b.img);
+  o.putImageData(b.img, 0, 0);
+  return Object.assign(b, { G, R0 });
+}
+
+/* ---------- sky, sun, meadow ---------- */
 const cv = $('cv'), ctx = cv.getContext('2d');
-const A0 = .05, A1 = UP_PITCH, TILT_AT = 1.6, TILT_DUR = 5.2;
 const meadow = new Image(); meadow.src = 'meadow.webp';
-const MEADOW_HORIZON = 70, RES = .6;
-let dpr = 1, now = 0, selected = null;
+const MEADOW_HORIZON = 70, SUN_YAW = .55, SUN_EL = .95;
 function resize() {
   dpr = Math.min(devicePixelRatio || 1, 2);
   W = innerWidth; H = innerHeight; F = H * .9;
   cv.width = W * dpr; cv.height = H * dpr;
-  for (const c of CLOUDS) c.bmp = null;
+  for (const c of CLOUDS) if (!c.morph || c.morph.done) c.bmp = null;
 }
 function skyAt(e) {
   const st = [[-.05, [206, 222, 236]], [.06, [178, 206, 234]], [.3, [138, 182, 228]], [.75, [98, 152, 214]], [1.6, [72, 126, 200]]];
@@ -372,131 +434,167 @@ function drawSky() {
   const g = ctx.createLinearGradient(0, 0, 0, H);
   for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, skyAt(pitch + Math.atan((H / 2 - i / 8 * H) / F)));
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  const sy = H / 2 - Math.tan(1.0 - pitch) * F, sx = W * .86;
-  const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, H * .9);
-  sg.addColorStop(0, 'rgba(255,250,232,.55)'); sg.addColorStop(.25, 'rgba(255,248,230,.18)'); sg.addColorStop(1, 'rgba(255,248,230,0)');
+  const ce = Math.cos(SUN_EL), s = proj(Math.sin(SUN_YAW) * ce * 50, Math.sin(SUN_EL) * 50, Math.cos(SUN_YAW) * ce * 50);
+  if (s.z <= 0) return;
+  const sg = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, H * .9);
+  sg.addColorStop(0, 'rgba(255,250,232,.6)'); sg.addColorStop(.25, 'rgba(255,248,230,.18)'); sg.addColorStop(1, 'rgba(255,248,230,0)');
   ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H);
 }
 function drawGround() {
   const hy = H / 2 + Math.tan(pitch) * F;
   if (hy > H + 10 || !meadow.complete || !meadow.naturalWidth) return;
-  const hy0 = H / 2 + Math.tan(A0) * F;
-  const k = Math.max(W / meadow.naturalWidth, (H - hy0 + 30) / (meadow.naturalHeight - MEADOW_HORIZON));
+  const hyMin = H / 2 + Math.tan(PMIN) * F;
+  const k = Math.max(W / meadow.naturalWidth, (H - hyMin + 30) / (meadow.naturalHeight - MEADOW_HORIZON));
   const w = meadow.naturalWidth * k, h = meadow.naturalHeight * k;
   const top = hy - MEADOW_HORIZON * k, hz = ctx.createLinearGradient(0, top - H * .12, 0, top + 12 * k);
   hz.addColorStop(0, 'rgba(205,219,226,0)'); hz.addColorStop(1, 'rgba(205,219,226,1)');
   ctx.fillStyle = hz; ctx.fillRect(0, top - H * .12, W, H * .12 + 12 * k);
-  ctx.drawImage(meadow, (W - w) / 2, top, w, h);
+  let x = -((yaw * F) % w + w) % w;
+  for (; x < W; x += w) ctx.drawImage(meadow, x, top, w + 1, h);
 }
 
-/* each cloud is painted once into its own small canvas, then reused while the view holds still */
-function renderCloud(c, puffs, z) {
-  const P = [];
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const p of puffs) {
-    if (p.r <= .0005) continue;
-    const q = proj(c.x + p.ox, HC + p.oy, c.z + p.oz);
-    if (q.z <= .1) continue;
-    const d = 2.6 * p.r / q.z * F;
-    P.push([q.z, q.x, q.y, d, p]);
-    x0 = Math.min(x0, q.x - d / 2); x1 = Math.max(x1, q.x + d / 2);
-    y0 = Math.min(y0, q.y - d / 2); y1 = Math.max(y1, q.y + d / 2);
-  }
-  if (!P.length || x1 < -W || x0 > W * 2 || y1 < -H || y0 > H * 2) return null;
-  P.sort((a, b) => b[0] - a[0]);
-  const k = Math.min(dpr * RES * clamp(3.5 / z, .35, 1), 1600 / Math.max(x1 - x0, y1 - y0));
-  const w = Math.ceil((x1 - x0) * k) + 4, h = Math.ceil((y1 - y0) * k) + 4;
-  const b = c.bmp && c.bmp.cv ? c.bmp : { cv: document.createElement('canvas') };
-  if (b.cv.width < w || b.cv.height < h) { b.cv.width = Math.max(w, b.cv.width); b.cv.height = Math.max(h, b.cv.height); }
-  const o = b.cv.getContext('2d');
-  o.setTransform(1, 0, 0, 1, 0, 0);
-  o.clearRect(0, 0, b.cv.width, b.cv.height);
-  o.setTransform(k, 0, 0, k, 2 - x0 * k, 2 - y0 * k);
-  for (const [, x, y, d, p] of P) {
-    const t = p.sh * 2, i = Math.min(1, t | 0), f = t - i, s = p.seed;
-    o.globalCompositeOperation = 'source-over';
-    o.globalAlpha = 1;
-    o.drawImage(SPR[i][s], x - d / 2, y - d / 2, d, d);
-    if (f > .02) { o.globalAlpha = f; o.drawImage(SPR[i + 1][s], x - d / 2, y - d / 2, d, d); }
-    o.globalCompositeOperation = 'source-atop';
-    o.globalAlpha = .22 + .5 * p.sh;
-    const e = d * .95;
-    o.drawImage(SPR[3][(s + 1) % SS], x + d * .08 - e / 2, y - d * .1 - e / 2, e, e);
-  }
-  o.globalAlpha = 1;
-  o.globalCompositeOperation = 'source-atop';
-  const g = o.createLinearGradient(0, y0 + (y1 - y0) * .55, 0, y1);
-  g.addColorStop(0, 'rgba(120,136,165,0)'); g.addColorStop(1, 'rgba(120,136,165,.45)');
-  o.fillStyle = g; o.fillRect(x0, y0, x1 - x0, y1 - y0);
-  o.globalCompositeOperation = 'source-over';
-  Object.assign(b, { x0, y0, w: (w - 4) / k, h: (h - 4) / k, sw: w - 4, sh: h - 4, pitch, cx: c.x, W, H });
-  return b;
+function screenBox(c, b) {
+  const p = proj(c.x, c.h, c.z);
+  if (p.z <= .15) return null;
+  const sc = c.s / p.z * F, G = b.G;
+  return { p, sc, l: p.x + G.bx0 * sc, t: p.y - G.by1 * sc, w: G.w / G.R * sc, h: G.h / G.R * sc };
 }
-function cloudCenter(c) { return proj(c.x, HC + c.s * .3, c.z); }
 function drawClouds(t) {
   const list = [];
-  for (const c of CLOUDS) { const p = cloudCenter(c); if (p.z > .3) list.push([p.z, c, p]); }
+  for (const c of CLOUDS) { const p = proj(c.x, c.h, c.z); if (p.z > .3) list.push([p.z, c, p]); }
   list.sort((a, b) => b[0] - a[0]);
-  for (const [z, c, cp] of list) {
-    const xl = xlimOf(c.z);
-    const alpha = (1 - smooth((z - 8) / 10) * .7) * smooth((xl - Math.abs(c.x)) / .9);
+  for (const [z, c, p] of list) {
+    const d = distOf(c);
+    const alpha = (1 - smooth((d - 7) / 12) * .75) * smooth((L - Math.abs(c.x)) / 2.5);
     if (alpha <= .01) continue;
+    const sc0 = c.s / z * F, morphing = c.morph && !c.morph.done;
+    if (morphing) stepMorph(c, t);
+    else if (p.x + 4 * sc0 < 0 || p.x - 4 * sc0 > W || p.y - 4 * sc0 > H || p.y + sc0 < 0) continue;
+    else ensureBitmap(c);
+    const r = screenBox(c, c.bmp);
+    if (!r || r.l > W || r.l + r.w < 0 || r.t > H || r.t + r.h < 0) continue;
     if (c === selected && (!c.morph || c.morph.done)) {
-      const R = c.s * 1.8 / z * F, g = ctx.createRadialGradient(cp.x, cp.y, 0, cp.x, cp.y, R);
+      const cx = r.l + r.w / 2, cy = r.t + r.h / 2, R = Math.max(r.w, r.h) * .7;
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
       g.addColorStop(0, `rgba(255,255,255,${.16 + .06 * Math.sin(t * 2.4)})`); g.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = g; ctx.fillRect(cp.x - R, cp.y - R, R * 2, R * 2);
+      ctx.fillStyle = g; ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
     }
-    const morphing = c.morph && !c.morph.done;
-    const puffs = morphing ? morphPuffs(c, t) : c.puffs;
-    let b = c.bmp;
-    if (morphing || !b || Math.abs(b.pitch - pitch) > .003 || Math.abs(b.cx - c.x) > .02 * z || b.W !== W || b.H !== H) {
-      b = c.bmp = renderCloud(c, puffs, z);
-    }
-    if (!b) continue;
-    const dx = (c.x - b.cx) / z * F;
-    if (b.x0 + dx > W || b.x0 + dx + b.w < 0 || b.y0 > H || b.y0 + b.h < 0) continue;
     ctx.globalAlpha = alpha;
-    ctx.drawImage(b.cv, 2, 2, b.sw, b.sh, b.x0 + dx, b.y0, b.w, b.h);
+    ctx.drawImage(c.bmp.cv, r.l, r.t, r.w, r.h);
     ctx.globalAlpha = 1;
   }
 }
 
-/* ---------- asking: pick a cloud, type what it looks like ---------- */
+/* ---------- morph: the field slowly swells into the picture, patch by patch ---------- */
+const MORPH_DUR = 8;
+function startMorph(c, sil, item) {
+  if (c.morph && !c.morph.done) settle(c);
+  const p = proj(c.x, c.h, c.z);
+  const size = Math.min(H * .46, W * .4) * p.z / F / c.s;
+  const bb0 = bboxOf(c.shape), cx = (bb0.x0 + bb0.x1) / 2, cy = Math.max((bb0.y0 + bb0.y1) / 2, size * .38);
+  const T = targetShape(sil, cx, cy, size);
+  const R0 = wantR(c), G = gridFor(unionBox(bb0, bboxOf(T)), R0, MAXPX);
+  const dA = makeField(c.shape, G), dB = makeField(T, G), K = new Float32Array(G.w * G.h);
+  for (let j = 0; j < G.h; j++) for (let i = 0; i < G.w; i++) {
+    const ux = G.bx0 + (i + .5) / G.R, uy = G.by1 - (j + .5) / G.R;
+    K[j * G.w + i] = NOISE[(((-uy * 40 + 50) | 0) & 255) * NT + (((ux * 40 + 90) | 0) & 255)];
+  }
+  c.morph = { t0: now, G, R0, dA, dB, K, D: new Float32Array(G.w * G.h), target: T, label: item.label, known: item.known, done: false };
+  c.label = item.label;
+  c.bmp = toBitmap(c, dA, G, R0);
+}
+function stepMorph(c, t) {
+  const m = c.morph, p = (t - m.t0) / MORPH_DUR * 1.5;
+  if (p >= 1.5) { settle(c); onMorphDone(c); return; }
+  for (let i = 0; i < m.D.length; i++) m.D[i] = m.dA[i] + (m.dB[i] - m.dA[i]) * ease(p - m.K[i] * .5);
+  toBitmap(c, m.D, m.G, m.R0, c.bmp);
+}
+function settle(c) {
+  const m = c.morph;
+  c.shape = m.target;
+  c.fd = { G: m.G, D: m.dB };
+  c.bmp = toBitmap(c, m.dB, m.G, m.R0, c.bmp);
+  m.done = true;
+}
+
+/* ---------- looking around: drag or arrow keys / WASD ---------- */
 const ask = $('ask'), word = $('word'), askLabel = $('askLabel'), bubble = $('bubble');
+const keys = { l: 0, r: 0, u: 0, d: 0 };
+const KEYMAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
+let interacted = false, drag = null, asked = false;
+function showAsk() {
+  if (asked || PREVIEW) return;
+  asked = true; ask.classList.add('on');
+  setTimeout(() => say('저 구름 뭐 닮지 않았어?'), 900);
+}
+function interact() {
+  if (interacted) return;
+  interacted = true; tYaw = yaw; tPitch = pitch;
+  showAsk();
+}
+cv.addEventListener('pointerdown', e => {
+  drag = { x: e.clientX, y: e.clientY, moved: 0 };
+  cv.setPointerCapture(e.pointerId);
+  cv.style.cursor = 'grabbing';
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+  if (drag.moved < 5) return;
+  interact();
+  tYaw -= dx * .0035;
+  tPitch = clamp(tPitch + dy * .0035, PMIN, PMAX);
+});
+cv.addEventListener('pointerup', e => {
+  if (drag && drag.moved < 5) pickAt(e.clientX, e.clientY);
+  drag = null; cv.style.cursor = '';
+});
+addEventListener('keydown', e => {
+  if (e.code === 'Escape') { word.blur(); return; }
+  if (document.activeElement === word || !KEYMAP[e.code]) return;
+  e.preventDefault();
+  keys[KEYMAP[e.code]] = 1;
+  interact();
+});
+addEventListener('keyup', e => { if (KEYMAP[e.code]) keys[KEYMAP[e.code]] = 0; });
+addEventListener('blur', () => { keys.l = keys.r = keys.u = keys.d = 0; });
+
+/* ---------- asking: pick a cloud, type what it looks like ---------- */
+function pickAt(x, y) {
+  let best = null, bd = Infinity;
+  for (const c of CLOUDS) {
+    if (!c.bmp) continue;
+    const r = screenBox(c, c.bmp);
+    if (!r || x < r.l || x > r.l + r.w || y < r.t || y > r.t + r.h) continue;
+    const d = Math.hypot(x - r.l - r.w / 2, y - r.t - r.h / 2) / Math.max(r.w, r.h) + r.p.z * .02;
+    if (d < bd) { bd = d; best = c; }
+  }
+  if (!best) return;
+  interact();
+  selected = best;
+  askLabel.textContent = '이 구름, 뭐처럼 보여요?';
+  if (ask.classList.contains('on')) word.focus();
+}
 function autoPick() {
   let best = null, bd = Infinity;
   for (const c of CLOUDS) {
-    const p = cloudCenter(c);
-    if (p.z < 1.6 || p.z > 7 || p.x < W * .15 || p.x > W * .85 || p.y < H * .1 || p.y > H * .75) continue;
+    const d0 = distOf(c), p = proj(c.x, c.h + c.s * .8, c.z);
+    if (d0 < 2.4 || d0 > 9 || p.z < .5 || p.x < W * .15 || p.x > W * .85 || p.y < H * .1 || p.y > H * .75) continue;
     const d = Math.hypot(p.x - W / 2, p.y - H * .42) + (c.morph && !c.morph.done ? 1e4 : 0) - (c.hint ? 160 : 0);
     if (d < bd) { bd = d; best = c; }
   }
   return best;
 }
-cv.addEventListener('pointerdown', e => {
-  let best = null, bd = 1.3;
-  for (const c of CLOUDS) {
-    const p = cloudCenter(c);
-    if (p.z < .5) continue;
-    const d = Math.hypot(e.clientX - p.x, e.clientY - p.y) / (c.s * 1.3 / p.z * F);
-    if (d < bd) { bd = d; best = c; }
-  }
-  if (!best) return;
-  selected = best;
-  askLabel.textContent = '이 구름, 뭐처럼 보여요?';
-  if (ask.classList.contains('on')) word.focus();
-});
-ask.addEventListener('submit', async e => {
+ask.addEventListener('submit', e => {
   e.preventDefault();
   const text = word.value.trim();
   if (!text) return;
   const c = selected || autoPick();
-  if (!c) return;
-  const item = lookup(text);
-  if (!item.g) { try { await document.fonts.load(`900 100px "Noto Sans KR"`, item.label); } catch (_) {} }
-  const sil = silhouette(item);
-  if (!sil) return;
-  startMorph(c, sil, item.label, !!item.g);
+  if (!c) { say('하늘 쪽을 올려다봐!'); return; }
+  let item = lookup(text), sil = silhouette(item.g);
+  if (!sil) { item = { g: '🐇', label: '토끼', known: false }; sil = silhouette('🐇'); }
+  startMorph(c, sil, item);
   selected = c;
   word.value = ''; word.blur();
   askLabel.textContent = '천천히 바뀌는 중…';
@@ -511,7 +609,7 @@ function onMorphDone(c) {
   const w = c.morph.label;
   const lines = c.morph.known
     ? [`진짜 ${w} 같다!`, `오, 이제 완전 ${w}${hasBatchim(w) ? '이다' : '다'}!`, `어? 진짜 ${w}${hasBatchim(w) ? '이네' : '네'}`]
-    : [`하늘에 '${w}'${hasBatchim(w) ? '이라고' : '라고'} 쓰여 있어!`, `저기 '${w}' 보여?`];
+    : [`음… 내 눈엔 그냥 ${w} 같은데?`, `그건 잘 모르겠고… ${w} 닮았다!`];
   if (!PREVIEW) say(lines[Math.random() * lines.length | 0]);
   if (selected === c) selected = null;
   askLabel.textContent = '또 뭐처럼 보이는 구름 있어요?';
@@ -556,29 +654,37 @@ const Snd = {
 $('snd').addEventListener('click', () => Snd.toggle());
 
 /* ---------- loop ---------- */
-let t0 = performance.now(), last = t0, asked = false;
+let t0 = performance.now(), last = t0;
 function frame(ms) {
   const dt = Math.min(.05, (ms - last) / 1000); last = ms;
   now = (ms - t0) / 1000;
   if (!PREVIEW) {
-    setPitch(A0 + (A1 - A0) * ease((now - TILT_AT) / TILT_DUR));
-    if (!asked && now > TILT_AT + TILT_DUR - .4) { asked = true; ask.classList.add('on'); setTimeout(() => say('저 구름 뭐 닮지 않았어?'), 900); }
+    if (!interacted) {
+      tYaw = 0; tPitch = A0 + (A1 - A0) * ease((now - TILT_AT) / TILT_DUR);
+      setView(0, tPitch);
+      if (now > TILT_AT + TILT_DUR - .4) showAsk();
+    } else {
+      tYaw += (keys.r - keys.l) * dt * .9;
+      tPitch = clamp(tPitch + (keys.u - keys.d) * dt * .7, PMIN, PMAX);
+      const k = 1 - Math.exp(-dt * 8);
+      setView(yaw + (tYaw - yaw) * k, pitch + (tPitch - pitch) * k);
+    }
   }
   driftClouds(dt);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawSky();
   drawClouds(now);
-  drawGround(now);
+  drawGround();
   requestAnimationFrame(frame);
 }
 addEventListener('resize', resize);
 resize();
-makeSprites();
+makeNoise();
 seedClouds();
 if (PREVIEW) {
-  setPitch(A1);
+  setView(0, A1);
   const c = autoPick();
-  if (c) { startMorph(c, silhouette({ g: '🐇' }), '토끼', true); settle(c); }
+  if (c) { startMorph(c, silhouette('🐇'), { label: '토끼', known: true }); settle(c); }
 }
 requestAnimationFrame(frame);
 </script>
