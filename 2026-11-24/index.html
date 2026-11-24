@@ -455,7 +455,7 @@ function paint(D, G, nox, noy, img, soft = 0) {
 }
 
 /* ---------- camera: look around freely (yaw + pitch) ---------- */
-const HC = 1, L = 18, CLOUDS = [], DRIFT = -.03;
+const CLOUDS = [], RS = 7, SPIN = -.005;
 const A0 = .05, A1 = .55, TILT_AT = 1.6, TILT_DUR = 5.2, PMIN = -.05, PMAX = 1.35;
 let W = 0, H = 0, F = 1, dpr = 1, now = 0, selected = null;
 let yaw = 0, pitch = A0, tYaw = 0, tPitch = A0, cyw = 1, syw = 0, ca = 1, sa = 0;
@@ -472,34 +472,37 @@ const distOf = c => Math.hypot(c.x, c.z, c.h);
 function newShape(c) {
   c.hint = Math.random() < .2 ? HINTS[Math.random() * HINTS.length | 0] : null;
   c.shape = c.hint ? hintShape(c.hint) : Math.random() < .6 ? cloudyShape() : cumulusShape();
-  c.s = rand(.6, .82) * (1 + distOf(c) * .035);
+  fitSize(c);
   c.morph = null; c.label = null; c.fd = null; c.bmp = null; c.told = false; c.wob = 0;
   c.nox = Math.random() * 256; c.noy = Math.random() * 256;
 }
+/* the sky is the inside of a big sphere: clouds sit on it, spread evenly by direction */
+const elevOf = c => Math.asin(clamp(c.h / distOf(c), -1, 1));
+const horizonK = c => .5 + .5 * smooth(elevOf(c) / .55);
+function fitSize(c) { c.s = c.a * distOf(c) * horizonK(c); }
 function seedClouds() {
   CLOUDS.length = 0;
   let tries = 0;
   const ang = (a, b) => Math.acos(clamp((a.x * b.x + a.z * b.z + a.h * b.h) / (distOf(a) * distOf(b)), -1, 1));
-  while (CLOUDS.length < 160 && tries++ < 20000) {
-    const c = { x: rand(-L, L), z: rand(-L, L), h: 0 };
-    const hd = Math.hypot(c.x, c.z);
-    c.h = HC * (rand(.85, 1.9) + rand(.8, 1.6) * (1 - smooth(hd / 6)));
-    const d = distOf(c);
-    if (hd < .5 || d < 1.9 || d > L * 1.3) continue;
-    const sz = Math.min(rand(.6, .82) * (1 + d * .035), d * .3);
-    if (CLOUDS.some(o => ang(o, c) < .72 * (o.s / distOf(o) + sz / d))) continue;
-    newShape(c); c.s = sz;
+  const k = [0, 1, 2].map(() => [rand(1.5, 3), rand(1.5, 3), rand(1.5, 3), rand(0, 7)]);
+  const clump = (x, y, z) => k.reduce((v, [a, b, d, o]) => v + Math.sin(a * x + b * y + d * z + o), 0) / 3;
+  const eff = c => c.a * horizonK(c);
+  while (CLOUDS.length < 260 && tries++ < 60000) {
+    const u = rand(-1, 1), ph = rand(0, Math.PI * 2), q = Math.sqrt(1 - u * u), r = RS * rand(.9, 1.1);
+    const c = { x: q * Math.cos(ph) * r, z: q * Math.sin(ph) * r, h: u * r, a: .07 + .2 * Math.random() ** 1.7 };
+    if (Math.random() > .25 + .75 * smooth(.5 + clump(c.x / r, c.h / r, c.z / r))) continue;
+    if (CLOUDS.some(o => ang(o, c) < .72 * (eff(o) + eff(c)))) continue;
+    newShape(c);
     CLOUDS.push(c);
   }
 }
 function driftClouds(dt) {
+  const cs = Math.cos(SPIN * dt), sn = Math.sin(SPIN * dt);
   for (const c of CLOUDS) {
-    c.x += DRIFT * dt;
-    if (c.x < -L) {
-      c.x += L * 2;
-      if (Math.hypot(c.x, c.z) < 1.1 || (c.morph && !c.morph.done)) continue;
-      newShape(c);
-    }
+    const was = c.h;
+    [c.x, c.h] = [c.x * cs - c.h * sn, c.x * sn + c.h * cs];
+    if (was >= 0 && c.h < 0 && !(c.morph && !c.morph.done)) newShape(c);
+    else fitSize(c);
   }
 }
 
@@ -631,7 +634,8 @@ function drawClouds(t) {
   list.sort((a, b) => b[0] - a[0]);
   for (const [z, c, p] of list) {
     const d = distOf(c);
-    const alpha = (1 - smooth((d - 7) / 12) * .75) * smooth((L - Math.abs(c.x)) / 2.5);
+    if (c.h <= 0) continue;
+    const alpha = (1 - smooth((d - 7) / 12) * .75) * smooth(elevOf(c) / .06);
     if (alpha <= .01) continue;
     const sc0 = c.s / z * F, morphing = c.morph && !c.morph.done;
     if (morphing) stepMorph(c, t);
