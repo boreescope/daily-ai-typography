@@ -419,7 +419,7 @@ function toBitmap(c, D, G, R0, b) {
 /* ---------- sky, sun, meadow ---------- */
 const cv = $('cv'), ctx = cv.getContext('2d');
 const meadow = new Image(); meadow.src = 'meadow.webp';
-const MEADOW_HORIZON = 82, SUN_YAW = .55, SUN_EL = .95;
+const MEADOW_HORIZON = 23, SUN_YAW = .55, SUN_EL = .95;
 function resize() {
   dpr = Math.min(devicePixelRatio || 1, 2);
   W = innerWidth; H = innerHeight; F = H * .9;
