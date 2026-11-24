@@ -119,20 +119,79 @@ const WORDS = [
   ['신발', '👟'], ['장화', '👢'], ['양말', '🧦'], ['티셔츠', '👕'], ['안경', '👓'], ['열쇠', '🔑'], ['기타', '🎸'],
   ['종', '🔔'], ['전구', '💡'], ['가위', '✂️'], ['연필', '✏️'], ['리본', '🎀'], ['선물', '🎁'], ['유령', '👻'],
   ['귀신', '👻'], ['외계인', '👽'], ['로봇', '🤖'], ['해골', '💀'], ['닻', '⚓'], ['지구', '🌍'], ['다이아', '💎'],
-].sort((a, b) => b[0].length - a[0].length);
+];
 const NAME_OF = {};
-for (const [k, g] of WORDS) if (!NAME_OF[g] || k.length < NAME_OF[g].length) NAME_OF[g] = k;
-const FALLBACK = ['🐇', '🐋', '🐘', '🦕', '🐢', '🐌', '🐟', '🦆', '🐻', '🍄', '⛵', '❤️', '🐈', '🐕'];
-
+for (const [k, g] of WORDS) if (!NAME_OF[g]) NAME_OF[g] = k;
+/* emoji shapes checked one by one on a cloud render; only the ones that still read stay here */
+const EXTRA = [
+  ["원숭이", "🐒"], ["고릴라", "🦍"], ["개", "🐕️"], ["안내견", "🦮"], ["보조견", "🐕‍🦺"], ["푸들", "🐩"], ["너구리", "🦝"], ["고양이 얼굴", "🐱"],
+  ["고양이", "🐱"], ["검은 고양이", "🐈‍⬛"], ["호랑이", "🐅"], ["표범", "🐆"], ["무스", "🫎"], ["당나귀", "🫏"], ["말", "🐎"], ["얼룩말", "🦓"],
+  ["사슴", "🦌"], ["들소", "🦬"], ["소", "🐂"], ["물소", "🐃"], ["젖소", "🐄"], ["돼지", "🐖"], ["숫양", "🐏"], ["양", "🐑"],
+  ["염소", "🐐"], ["낙타", "🐪"], ["쌍봉 낙타", "🐫"], ["라마", "🦙"], ["기린", "🦒"], ["코끼리", "🐘"], ["매머드", "🦣"], ["코뿔소", "🦏"],
+  ["하마", "🦛"], ["쥐 얼굴", "🐭"], ["쥐", "🐭"], ["생쥐", "🐁"], ["토끼 얼굴", "🐰"], ["토끼", "🐰"], ["얼룩다람쥐", "🐿️"], ["스컹크", "🦨"],
+  ["캥거루", "🦘"], ["오소리", "🦡"], ["곰발바닥", "🐾"], ["수탉", "🐓"], ["비둘기", "🕊️"], ["독수리", "🦅"], ["오리", "🦆"], ["백조", "🦢"],
+  ["부엉이", "🦉"], ["도도새", "🦤"], ["홍학", "🦩"], ["앵무새", "🦜"], ["검은 새", "🐦‍⬛"], ["거위", "🪿"], ["거북이", "🐢"], ["도마뱀", "🦎"],
+  ["뱀", "🐍"], ["초식 공룡", "🦕"], ["물 뿜는 고래", "🐳"], ["고래", "🐋"], ["돌고래", "🐬"], ["물고기", "🐟️"], ["열대어", "🐠"], ["상어", "🦈"],
+  ["문어", "🐙"], ["해파리", "🪼"], ["달팽이", "🐌"], ["나비", "🦋"], ["개미", "🐜"], ["딱정벌레", "🪲"], ["무당벌레", "🐞"], ["거미", "🕷️"],
+  ["전갈", "🦂"], ["지렁이", "🪱"], ["벚꽃", "🌸"], ["해바라기", "🌻"], ["꽃송이", "🌼"], ["튤립", "🌷"], ["새싹", "🌱"], ["분재", "🪴"],
+  ["소나무", "🌲"], ["나무", "🌳"], ["야자수", "🌴"], ["선인장", "🌵"], ["풀", "🌿"], ["토끼풀", "☘️"], ["네잎클로버", "🍀"], ["단풍잎", "🍁"],
+  ["버섯", "🍄"], ["포도", "🍇"], ["바나나", "🍌"], ["빨간 사과", "🍎"], ["초록 사과", "🍏"], ["체리", "🍒"], ["당근", "🥕"], ["홍고추", "🌶️"],
+  ["브로콜리", "🥦"], ["마늘", "🧄"], ["크루아상", "🥐"], ["프레첼", "🥨"], ["고기", "🍖"], ["닭다리", "🍗"], ["햄버거", "🍔"], ["피자", "🍕"],
+  ["프라이팬", "🍳"], ["삼각 김밥", "🍙"], ["오뎅", "🍢"], ["새우튀김", "🍤"], ["떡꼬치", "🍡"], ["꽃게", "🦀"], ["바닷가재", "🦞"], ["오징어", "🦑"],
+  ["아이스크림", "🍨"], ["도넛", "🍩"], ["생일 케이크", "🎂"], ["조각 케익", "🍰"], ["컵케이크", "🧁"], ["사탕", "🍬"], ["롤리팝", "🍭"], ["찻주전자", "🫖"],
+  ["와인잔", "🍷"], ["칵테일", "🍸️"], ["음료수", "🍹"], ["맥주잔", "🍺"], ["빨대와 컵", "🥤"], ["젓가락", "🥢"], ["포크와 나이프", "🍴"], ["숟가락", "🥄"],
+  ["식칼", "🔪"], ["암포라", "🏺"], ["눈 덮인 산", "🏔️"], ["산", "⛰️"], ["화산", "🌋"], ["후지산", "🗻"], ["사막 섬", "🏝️"], ["집", "🏠️"],
+  ["정원이 있는 집", "🏡"], ["공장", "🏭️"], ["일본 성", "🏯"], ["유럽 성", "🏰"], ["도쿄 타워", "🗼"], ["자유의 여신상", "🗽"], ["신토 신사", "⛩️"], ["분수", "⛲️"],
+  ["텐트", "⛺️"], ["온천", "♨️"], ["회전 목마", "🎠"], ["미끄럼틀", "🛝"], ["관람차", "🎡"], ["기관차", "🚂"], ["버스", "🚌"], ["경찰차", "🚓"],
+  ["택시", "🚕"], ["자동차", "🚗"], ["픽업트럭", "🛻"], ["운송 트럭", "🚚"], ["트랙터", "🚜"], ["오토바이", "🏍️"], ["스쿠터", "🛵"], ["자전거", "🚲️"],
+  ["킥보드", "🛴"], ["스케이트보드", "🛹"], ["롤러스케이트", "🛼"], ["휠", "🛞"], ["닻", "⚓️"], ["구명부환", "🛟"], ["돛단배", "⛵️"], ["카누", "🛶"],
+  ["쾌속정", "🚤"], ["여객선", "🛳️"], ["모터보트", "🛥️"], ["비행기", "✈️"], ["비행기 이륙", "🛫"], ["비행기 착륙", "🛬"], ["낙하산", "🪂"], ["헬리콥터", "🚁"],
+  ["산악 케이블카", "🚠"], ["로켓", "🚀"], ["비행접시", "🛸"], ["호출 벨", "🛎️"], ["여행용 가방", "🧳"], ["알람 시계", "⏰️"], ["스톱워치", "⏱️"], ["초승달", "🌙"],
+  ["그믐달", "🌜️"], ["온도계", "🌡️"], ["태양", "☀️"], ["별", "⭐️"], ["반짝이는 별", "🌟"], ["구름", "☁️"], ["구름 뒤의 해", "⛅️"], ["비구름", "🌧️"],
+  ["눈구름", "🌨️"], ["번개구름", "🌩️"], ["토네이도", "🌪️"], ["태풍", "🌀"], ["무지개", "🌈"], ["접힌 우산", "🌂"], ["우산", "☂️"], ["고압 주의", "⚡️"],
+  ["눈송이", "❄️"], ["눈사람", "☃️"], ["스노우맨", "⛄️"], ["불", "🔥"], ["물방울", "💧"], ["파도", "🌊"], ["폭죽", "🧨"], ["블링블링", "✨️"],
+  ["풍선", "🎈"], ["풍경", "🎐"], ["리본", "🎀"], ["추모 리본", "🎗️"], ["무공 훈장", "🎖️"], ["트로피", "🏆️"], ["스포츠 메달", "🏅"], ["금메달", "🥇"],
+  ["볼링", "🎳"], ["크리켓", "🏏"], ["필드 하키", "🏑"], ["라크로스", "🥍"], ["탁구", "🏓"], ["배드민턴", "🏸"], ["골프", "⛳️"], ["스키", "🎿"],
+  ["썰매", "🛷"], ["과녁 명중", "🎯"], ["연", "🪁"], ["물총", "🔫"], ["마술 지팡이", "🪄"], ["비디오 게임", "🎮️"], ["조이스틱", "🕹️"], ["퍼즐", "🧩"],
+  ["테디 베어", "🧸"], ["스페이드", "♠️"], ["하트", "♥️"], ["다이아몬드", "♦️"], ["클럽", "♣️"], ["체스 폰", "♟️"], ["팔레트", "🎨"], ["매듭", "🪢"],
+  ["안경", "👓️"], ["선글라스", "🕶️"], ["티셔츠", "👕"], ["바지", "👖"], ["코트", "🧥"], ["양말", "🧦"], ["원피스", "👗"], ["기모노", "👘"],
+  ["원피스 수영복", "🩱"], ["비키니", "👙"], ["여성복", "👚"], ["접이식 손 부채", "🪭"], ["핸드백", "👜"], ["학교 가방", "🎒"], ["가락신", "🩴"], ["운동화", "👟"],
+  ["하이힐", "👠"], ["샌들", "👡"], ["부츠", "👢"], ["왕관", "👑"], ["마술사 모자", "🎩"], ["졸업 모자", "🎓️"], ["야구모자", "🧢"], ["군용 헬멧", "🪖"],
+  ["반지", "💍"], ["원석", "💎"], ["확성기", "📢"], ["메가폰", "📣"], ["종", "🔔"], ["음표", "🎵"], ["노래 음표", "🎶"], ["마이크", "🎤"],
+  ["헤드폰", "🎧️"], ["색소폰", "🎷"], ["기타", "🎸"], ["트럼펫", "🎺"], ["바이올린", "🎻"], ["밴조", "🪕"], ["드럼", "🥁"], ["마라카스", "🪇"],
+  ["플루트", "🪈"], ["수화기", "📞"], ["전기 플러그", "🔌"], ["씨디", "💿️"], ["전구", "💡"], ["기름 램프", "🪔"], ["돈주머니", "💰️"], ["연필", "✏️"],
+  ["서류 가방", "💼"], ["압정", "📌"], ["둥근 머리 핀", "📍"], ["클립", "📎"], ["삼각자", "📐"], ["가위", "✂️"], ["자물쇠", "🔒️"], ["열린 자물쇠", "🔓️"],
+  ["열쇠", "🔑"], ["오래된 열쇠", "🗝️"], ["망치", "🔨"], ["도끼", "🪓"], ["곡괭이", "⛏️"], ["망치와 곡괭이", "⚒️"], ["망치와 렌치", "🛠️"], ["단검", "🗡️"],
+  ["쌍검", "⚔️"], ["폭탄", "💣️"], ["부메랑", "🪃"], ["활과 화살", "🏹"], ["방패", "🛡️"], ["목공 톱", "🪚"], ["렌치", "🔧"], ["드라이버", "🪛"],
+  ["톱니바퀴", "⚙️"], ["접시저울", "⚖️"], ["링크", "🔗"], ["갈고리", "🪝"], ["공구통", "🧰"], ["자석", "🧲"], ["사다리", "🪜"], ["현미경", "🔬"],
+  ["망원경", "🔭"], ["주사기", "💉"], ["핏방울", "🩸"], ["알약", "💊"], ["침대", "🛏️"], ["의자", "🪑"], ["변기", "🚽"], ["뚫어뻥", "🪠"],
+  ["욕조", "🛁"], ["면도칼", "🪒"], ["로션", "🧴"], ["옷핀", "🧷"], ["바구니", "🧺"], ["양동이", "🪣"], ["거품", "🫧"], ["칫솔", "🪥"],
+  ["소화기", "🧯"], ["쇼핑카트", "🛒"], ["관", "⚰️"], ["묘비", "🪦"], ["납골 단지", "⚱️"], ["모아이", "🗿"], ["플래카드", "🪧"],
+];
+for (const [k, g] of EXTRA) if (!NAME_OF[g]) NAME_OF[g] = k;
+const DICT = new Map();
+for (const [k, g] of [...WORDS, ...EXTRA]) { const key = k.replace(/\s+/g, ''); if (!DICT.has(key)) DICT.set(key, { g, label: k }); }
+const LONG_KEYS = [...DICT.keys()].filter(k => k.length > 1).sort((a, b) => b.length - a.length);
+/* words the clouds can't draw, but something close is there */
+const NEAR = [
+  ['핫도그', '떡꼬치'], ['소시지', '떡꼬치'], ['떡볶이', '떡꼬치'], ['꼬치', '떡꼬치'], ['어묵', '오뎅'], ['김밥', '삼각김밥'],
+  ['붕어빵', '물고기'], ['케익', '케이크'], ['생일', '생일케이크'], ['우주선', '비행접시'], ['UFO', '비행접시'], ['ufo', '비행접시'],
+  ['우주', '로켓'], ['공주', '왕관'], ['왕자', '왕관'], ['임금', '왕관'], ['마녀', '마술사모자'], ['마법사', '마술지팡이'],
+  ['해적', '해골'], ['바다', '파도'], ['빗방울', '물방울'], ['눈물', '물방울'], ['얼음', '눈송이'], ['겨울', '눈사람'],
+  ['크리스마스', '눈사람'], ['파티', '풍선'], ['음악', '음표'], ['노래', '노래음표'], ['꽃다발', '꽃송이'], ['장갑', '손'],
+];
+const ROUND = ['축구공', '농구공', '야구공', '배구공', '테니스공', '동그라미', '보름달', '동전', '접시', '구슬'];
 function lookup(text) {
-  const t = text.trim();
-  const emo = t.match(/\p{Extended_Pictographic}️?/u);
-  if (emo) return { g: emo[0], label: NAME_OF[emo[0]] || NAME_OF[emo[0].replace('️', '')] || '그거', known: true };
-  for (const [k, g] of WORDS) if (t.includes(k)) return { g, label: k, known: true };
-  let h = 7;
-  for (const ch of t) h = (h * 31 + ch.codePointAt(0)) >>> 0;
-  const g = FALLBACK[h % FALLBACK.length];
-  return { g, label: NAME_OF[g], known: false, typed: t };
+  const raw = text.trim(), t = raw.replace(/\s+/g, '');
+  const emo = raw.match(/\p{Extended_Pictographic}️?/u);
+  if (emo) return { g: emo[0], label: NAME_OF[emo[0]] || NAME_OF[emo[0].replace('️', '')] || '그거', known: true, typed: raw };
+  const hit = k => ({ ...DICT.get(k), known: true, typed: raw });
+  if (DICT.has(t)) return hit(t);
+  if (t === '공' || t === '원' || ROUND.some(k => t.includes(k))) return { known: false, round: true, typed: raw };
+  for (const k of LONG_KEYS) if (t.includes(k)) return hit(k);
+  for (const [k, v] of NEAR) if (t.includes(k)) return { ...hit(v.replace(/\s+/g, '')), near: true };
+  for (const w of raw.split(/\s+/)) if (DICT.has(w)) return hit(w);
+  return { known: false, typed: raw };
 }
 const hasBatchim = w => { const c = w.charCodeAt(w.length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0; };
 
@@ -370,7 +429,7 @@ function newShape(c) {
   c.hint = Math.random() < .28 ? HINTS[Math.random() * HINTS.length | 0] : null;
   c.shape = c.hint ? hintShape(c.hint) : cumulusShape();
   c.s = rand(.3, .48) * (1 + distOf(c) * .035);
-  c.morph = null; c.label = null; c.fd = null; c.bmp = null;
+  c.morph = null; c.label = null; c.fd = null; c.bmp = null; c.told = false; c.wob = 0;
   c.nox = Math.random() * 256; c.noy = Math.random() * 256;
 }
 function seedClouds() {
@@ -535,11 +594,16 @@ function drawClouds(t) {
     if (c === selected && (!c.morph || c.morph.done)) {
       const cx = r.l + r.w / 2, cy = r.t + r.h / 2, R = Math.max(r.w, r.h) * .7;
       const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
-      g.addColorStop(0, `rgba(255,255,255,${.16 + .06 * Math.sin(t * 2.4)})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+      g.addColorStop(0, `rgba(255,255,255,${(c === pointed ? .3 : .16) + .08 * Math.sin(t * 2.4)})`); g.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = g; ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
     }
     ctx.globalAlpha = alpha;
-    ctx.drawImage(c.bmp.cv, r.l, r.t, r.w, r.h);
+    const wk = c.wob ? (t - c.wob) / 2.4 : 1;
+    if (wk < 1) {
+      const sw = 1 + .07 * Math.sin(wk * Math.PI * 5) * (1 - wk), sh = 1 - .04 * Math.sin(wk * Math.PI * 5) * (1 - wk);
+      const dx = Math.sin(wk * Math.PI * 7) * (1 - wk) * r.w * .03;
+      ctx.drawImage(c.bmp.cv, r.l + dx + r.w * (1 - sw) / 2, r.t + r.h * (1 - sh), r.w * sw, r.h * sh);
+    } else ctx.drawImage(c.bmp.cv, r.l, r.t, r.w, r.h);
     ctx.globalAlpha = 1;
   }
 }
@@ -558,7 +622,7 @@ function startMorph(c, sil, item) {
     const ux = G.bx0 + (i + .5) / G.R, uy = G.by1 - (j + .5) / G.R;
     K[j * G.w + i] = NOISE[(((-uy * 40 + 50) | 0) & 255) * NT + (((ux * 40 + 90) | 0) & 255)];
   }
-  c.morph = { t0: now, G, R0, dA, dB, K, D: new Float32Array(G.w * G.h), target: T, label: item.label, known: item.known, done: false };
+  c.morph = { t0: now, G, R0, dA, dB, K, D: new Float32Array(G.w * G.h), target: T, item, done: false };
   c.label = item.label;
   c.bmp = toBitmap(c, dA, G, R0);
 }
@@ -585,6 +649,7 @@ function showAsk() {
   if (asked || PREVIEW) return;
   asked = true; ask.classList.add('on');
   setTimeout(() => say('저 구름 뭐 닮지 않았어?'), 900);
+  nextIdle = now + 16;
 }
 function interact() {
   if (interacted) return;
@@ -645,34 +710,148 @@ function autoPick() {
   }
   return best;
 }
+/* ---------- the friend lying next to you ---------- */
+const josa = (w, a, b) => hasBatchim(w) ? a : b;
+const pick = a => a[Math.random() * a.length | 0];
+const hintName = h => h === 'face' ? '얼굴' : NAME_OF[h] || '뭔가';
+const memory = [];
+let nextIdle = Infinity, pointed = null, sayToken = 0, bubbleTimer = 0;
+function say(text, ms = 3400) {
+  bubble.textContent = text; bubble.classList.add('on');
+  clearTimeout(bubbleTimer);
+  bubbleTimer = setTimeout(() => bubble.classList.remove('on'), ms);
+}
+function later(text, delay, ms) { const tok = sayToken; setTimeout(() => tok === sayToken && say(text, ms), delay); }
+function remember(w) { memory.push(w); if (memory.length > 8) memory.shift(); }
+function onScreen(c) {
+  const p = proj(c.x, c.h + c.s * .8, c.z);
+  return p.z > .5 && p.x > W * .12 && p.x < W * .88 && p.y > H * .08 && p.y < H * .7;
+}
+const freeCloud = c => !c.label && !(c.morph && !c.morph.done) && distOf(c) > 2.4 && distOf(c) < 9 && onScreen(c);
+
 ask.addEventListener('submit', e => {
   e.preventDefault();
   const text = word.value.trim();
   if (!text) return;
   const c = selected || autoPick();
   if (!c) { say('하늘 쪽을 올려다봐!'); return; }
-  let item = lookup(text), sil = silhouette(item.g);
-  if (!sil) { item = { g: '🐇', label: '토끼', known: false }; sil = silhouette('🐇'); }
-  startMorph(c, sil, item);
-  selected = c;
+  sayToken++; nextIdle = now + rand(22, 32);
+  const it = lookup(text), T = it.typed, sil = it.known ? silhouette(it.g) : null;
+  it.pointed = c === pointed && c.hint ? hintName(c.hint) : null;
+  pointed = null;
   word.value = ''; word.blur();
+  if (!sil) {
+    c.wob = now; selected = c;
+    say(it.round ? pick([
+      `${T}${josa(T, '은', '는')} 반칙이지. 구름은 원래 다 동그래`,
+      `동그란 건 해봐도 티가 하나도 안 나 ㅋㅋ`,
+    ]) : pick([
+      `${T}…? 구름이 그건 아직 몰라`,
+      `음, ${T}${josa(T, '은', '는')} 못 만들겠어. 다른 거 해볼래?`,
+      `${T}${josa(T, '이', '가')} 어떻게 생겼더라… 생각이 안 나`,
+      `구름이 해보려다 말았대. ${T}${josa(T, '은', '는')} 어렵나 봐`,
+      `솔직히 ${T}${josa(T, '은', '는')} 모르겠어. 토끼 같은 건 자신 있는데`,
+    ]), 4200);
+    askLabel.textContent = '다른 걸로 해볼래요?';
+    return;
+  }
+  startMorph(c, sil, it);
+  selected = c;
   askLabel.textContent = '천천히 바뀌는 중…';
+  if (it.near) say(`${T}…${josa(T, '은', '는')} 모르겠고, ${it.label} 정도면 될까?`, 4200);
 });
-let bubbleTimer = 0;
-function say(text, ms = 3400) {
-  bubble.textContent = text; bubble.classList.add('on');
-  clearTimeout(bubbleTimer);
-  bubbleTimer = setTimeout(() => bubble.classList.remove('on'), ms);
-}
+
 function onMorphDone(c) {
-  const w = c.morph.label;
-  const lines = c.morph.known
-    ? [`진짜 ${w} 같다!`, `오, 이제 완전 ${w}${hasBatchim(w) ? '이다' : '다'}!`, `어? 진짜 ${w}${hasBatchim(w) ? '이네' : '네'}`]
-    : [`음… 내 눈엔 그냥 ${w} 같은데?`, `그건 잘 모르겠고… ${w} 닮았다!`];
-  if (!PREVIEW) say(lines[Math.random() * lines.length | 0]);
+  const it = c.morph.item, w = it.label;
   if (selected === c) selected = null;
-  askLabel.textContent = '또 뭐처럼 보이는 구름 있어요?';
   Snd.chime();
+  if (PREVIEW) return;
+  nextIdle = now + rand(18, 28);
+  if (it.auto) {
+    say(pick([`봐봐, 저거 혼자 ${w} 됐어!`, `와, ${w}${josa(w, '이다', '다')}. 우리 아무것도 안 했는데`, `구름이 알아서 ${w}${josa(w, '이', '가')} 됐네`]), 3800);
+    return;
+  }
+  askLabel.textContent = pick(['또 뭐처럼 보이는 구름 있어요?', '다른 구름도 골라볼래요?', '저쪽 구름은 뭐 같아요?']);
+  const T = it.typed, before = memory.includes(w);
+  remember(w);
+  if (it.near) { say(pick([`봐, ${w}. 반쯤은 ${T}${josa(T, '이야', '야')}`, `${w} 됐다. ${T}${josa(T, '이랑', '랑')} 좀 닮았지?`])); return; }
+  if (it.pointed) {
+    if (it.pointed === w) say(pick(['거봐, 내 말 맞지!', `역시 ${w}${josa(w, '이었어', '였어')}!`]));
+    else { say(`에이, 난 ${it.pointed}${josa(it.pointed, '이라고', '라고')} 봤는데`); later(`…근데 지금 보니까 ${w} 맞네`, 2600); }
+    return;
+  }
+  if (before) { say(pick([`또 ${w}? ${w} 진짜 좋아하는구나`, `${w} 하나 더! 이제 ${w} 가족이다`])); return; }
+  if (memory.length > 1 && Math.random() < .3) {
+    const alt = hintName(pick(HINTS.filter(h => hintName(h) !== w)));
+    say(`에이, 그건 아니지. 내 눈엔 ${alt} 같은데`); later(`…아냐, ${w} 맞다. 인정`, 2600);
+    return;
+  }
+  say(pick([`진짜 ${w} 같다!`, `오, 이제 완전 ${w}${josa(w, '이다', '다')}!`, `어? 진짜 ${w}${josa(w, '이네', '네')}`, `${w}${josa(w, '이', '가')} 하늘에 떠 있어 ㅋㅋ`]));
+}
+
+/* the friend speaks first now and then: points at a cloud, notices one changing, or just chats */
+const SELF = ['🐇', '🐋', '🐘', '🦕', '🐈', '🐢', '🐌', '🦋', '🐙', '🚀', '🎈', '🐟', '🍄', '⛵', '❤️', '🦆', '🐧', '🍦', '☂️', '🦒', '🐬'];
+function selfMorph() {
+  const list = CLOUDS.filter(c => !c.hint && freeCloud(c) && c !== selected);
+  const g = pick(SELF), sil = list.length && silhouette(g);
+  if (!sil) return chatter();
+  startMorph(pick(list), sil, { g, label: NAME_OF[g] || '뭔가', known: true, auto: true });
+  say(pick(['어, 저 구름 혼자 변하고 있어', '쉿, 저기 구름 하나 뭐가 되려나 봐', '저기 봐봐, 구름이 꿈틀거려']), 3800);
+}
+function chatter() {
+  const last = memory[memory.length - 1];
+  const lines = ['바람 좋다…', '구름 진짜 천천히 간다', '이렇게 누워 있으니까 잠 온다', '저쪽도 봐봐, 구름 많아', '풀 냄새 좋다'];
+  if (last) lines.push(`아까 그 ${last}, 지금쯤 어디 갔을까`, `${last} 또 보고 싶다`);
+  if (memory.length >= 3) lines.push(`${memory.slice(-3).join(', ')}… 우리 꽤 많이 찾았다`);
+  say(pick(lines), 3800);
+}
+function friendTick() {
+  if (now < nextIdle) return;
+  nextIdle = now + rand(16, 26);
+  if (!asked || document.activeElement === word || bubble.classList.contains('on')) return;
+  if (CLOUDS.some(c => c.morph && !c.morph.done)) return;
+  if (pitch < .25) { say(pick(['하늘 좀 봐봐, 구름 지나간다', '풀밭 말고 위에! 위에 봐봐', '고개 들어봐, 구름 엄청 많아'])); return; }
+  const hinted = CLOUDS.filter(c => c.hint && !c.told && freeCloud(c)), r = Math.random();
+  if (hinted.length && r < .5) {
+    const c = pick(hinted), n = hintName(c.hint);
+    pointed = selected = c; c.told = true;
+    askLabel.textContent = '저 구름, 뭐처럼 보여요?';
+    say(pick([`저기 반짝이는 거, ${n} 아니야?`, `야, 저 구름 봐. 완전 ${n}${josa(n, '이다', '다')}`, `저거 ${n} 같지 않아?`]), 4200);
+  } else if (r < .75) selfMorph();
+  else chatter();
+}
+
+/* ---------- a few birds crossing the sky now and then ---------- */
+const BIRDS = [];
+let nextFlock = 9;
+function flyBirds(dt) {
+  if (now > nextFlock && pitch > .1) {
+    nextFlock = now + rand(22, 40);
+    const d = rand(5, 8), side = Math.random() < .5 ? -1 : 1, n = 3 + (Math.random() * 3 | 0);
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), lx = Math.cos(yaw), lz = -Math.sin(yaw);
+    const h = d * Math.tan(clamp(pitch + rand(-.12, .1), .08, 1));
+    for (let i = 0; i < n; i++) {
+      const back = (i + 1 >> 1) * .35, off = (i & 1 ? 1 : -1) * (i + 1 >> 1) * .3;
+      const px = -side * (7 + back), pd = d + off;
+      BIRDS.push({ x: fx * pd + lx * px, z: fz * pd + lz * px, h: h + back * .15, vx: lx * side * .75, vz: lz * side * .75, ph: Math.random() * 6, life: 26 });
+    }
+    if (Math.random() < .35 && !bubble.classList.contains('on')) later(pick(['어, 새다', '새들도 구름 구경 가나 봐']), 2500, 2600);
+  }
+  ctx.strokeStyle = 'rgba(55,68,92,.55)'; ctx.lineCap = 'round';
+  for (let i = BIRDS.length - 1; i >= 0; i--) {
+    const b = BIRDS[i];
+    b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt;
+    if (b.life < 0) { BIRDS.splice(i, 1); continue; }
+    const p = proj(b.x, b.h + Math.sin(now * .8 + b.ph) * .03, b.z);
+    if (p.z < .5) continue;
+    const s = .07 / p.z * F, f = Math.sin(now * 9 + b.ph);
+    ctx.lineWidth = Math.max(1, s * .13);
+    ctx.beginPath();
+    ctx.moveTo(p.x - s, p.y - f * s * .45);
+    ctx.quadraticCurveTo(p.x - s * .4, p.y - s * .35, p.x, p.y);
+    ctx.quadraticCurveTo(p.x + s * .4, p.y - s * .35, p.x + s, p.y - f * s * .45);
+    ctx.stroke();
+  }
 }
 
 /* ---------- sound: a quiet breeze, a chime when the shape arrives ---------- */
@@ -733,6 +912,7 @@ function frame(ms) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawSky();
   drawClouds(now);
+  if (!PREVIEW) { flyBirds(dt); friendTick(); }
   drawGround();
   requestAnimationFrame(frame);
 }
