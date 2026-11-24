@@ -41,7 +41,51 @@
     font-size: 12px; letter-spacing: .02em; color: rgba(220,206,186,.55);
     pointer-events: none;
   }
-  body.preview .home-btn, body.preview .snd, body.preview .hint { display: none; }
+  .ctrls {
+    position: fixed; z-index: 20;
+    display: flex; gap: 12px;
+    transform: translateX(-50%);
+    opacity: 0; pointer-events: none;
+    transition: opacity .35s ease-out;
+  }
+  .ctrls.on { opacity: 1; pointer-events: auto; }
+  .ctrl {
+    width: 60px; height: 60px; border-radius: 50%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    background: rgba(30,25,22,.62);
+    border: 1px solid rgba(255,230,200,.2);
+    color: #eadcc6;
+    font: 500 10px/1 'Noto Sans KR', sans-serif;
+    cursor: pointer; touch-action: none;
+    transition: background .2s, transform .15s ease-out, opacity .25s;
+  }
+  .ctrl svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .ctrl:hover { background: rgba(64,50,42,.72); }
+  .ctrl.active { background: rgba(130,175,235,.3); transform: scale(.93); }
+  .ctrl.eat { background: rgba(140,72,36,.5); border-color: rgba(255,190,130,.35); }
+  .ctrl:disabled { opacity: .28; cursor: default; }
+  .bubble {
+    --bg: #fff7ec;
+    position: fixed; right: 30px; z-index: 21;
+    padding: 13px 20px;
+    background: var(--bg); color: #2b1e16;
+    border-radius: 22px;
+    font: 500 18px/1.2 'Noto Sans KR', sans-serif;
+    box-shadow: 0 10px 30px rgba(0,0,0,.35);
+    transform-origin: 100% 30%;
+    opacity: 0; transform: scale(.5);
+    transition: opacity .2s ease-out, transform .4s cubic-bezier(.3,1.6,.5,1);
+    pointer-events: none;
+  }
+  .bubble::after {
+    content: ''; position: absolute; right: -14px; top: 10px;
+    border-left: 20px solid var(--bg);
+    border-top: 4px solid transparent; border-bottom: 12px solid transparent;
+  }
+  .bubble.on { opacity: 1; transform: scale(1); }
+  .bubble.hot { --bg: #ffe2d6; }
+  .bubble.cold { --bg: #e3ebf6; }
+  body.preview .home-btn, body.preview .snd, body.preview .hint, body.preview .ctrls, body.preview .bubble { display: none; }
 </style>
 </head>
 <body class="grain">
@@ -49,6 +93,12 @@
 <a class="home-btn" href="../index.html">← INDEX</a>
 <button class="snd" id="snd">SOUND ON</button>
 <div class="hint" id="hint"></div>
+<div class="ctrls" id="ctrls">
+  <button class="ctrl" id="bBlow"><svg viewBox="0 0 24 24"><path d="M3 9h10a3 3 0 1 0-3-3"/><path d="M3 15h14a3 3 0 1 1-3 3"/><path d="M3 12h7"/></svg>후후</button>
+  <button class="ctrl" id="bSplit"><svg viewBox="0 0 24 24"><path d="M10 4a8 8 0 0 0 0 16z"/><path d="M14 4a8 8 0 0 1 0 16z"/></svg>가르기</button>
+  <button class="ctrl eat" id="bEat"><svg viewBox="0 0 24 24"><path d="M19.6 9.4A8 8 0 1 1 13.8 4.2a2.6 2.6 0 0 0 3.2 3.2 2.6 2.6 0 0 0 2.6 2z"/></svg>한 입</button>
+</div>
+<div class="bubble" id="bubble"></div>
 <script>
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
@@ -150,7 +200,13 @@ const sound = (() => {
       burst(t + .1, 1.4, 3400, .5, .2);
     },
     pop() { if (!ok()) return; const t = ac.currentTime; tone(t, 520, 300, .08, .08); },
-    set() { if (!ok()) return; const t = ac.currentTime; tone(t, 180, 110, .1, .12, 'triangle'); burst(t, .05, 1200, 1, .06, 'lowpass'); },
+    bite() { if (!ok()) return; const t = ac.currentTime; for (let i = 0; i < 3; i++) burst(t + i * .06, .07, 700 + Math.random() * 500, 1, .14, 'lowpass'); },
+    react(kind) {
+      if (!ok()) return; const t = ac.currentTime;
+      if (kind === 'hot') { tone(t, 900, 1500, .1, .07, 'triangle'); tone(t + .1, 1500, 700, .16, .06, 'triangle'); }
+      else if (kind === 'warm') { tone(t, 523, 523, .3, .06); tone(t + .15, 659, 659, .45, .06); tone(t + .3, 784, 784, .6, .04); }
+      else { tone(t, 330, 196, .7, .06, 'triangle'); }
+    },
   };
 })();
 $('snd').onclick = e => {
@@ -163,20 +219,18 @@ const ST_AR = 717 / 919;
 const GLASS = { x0: .09, x1: .92, y0: .18, y1: .835 };
 const SHELF_Y = [.372, .552, .732];
 const COL_X = [.194, .401, .609, .816];
-const WHOLE_AR = 370 / 412;
+const WHOLE_AR = 330 / 369;
 
 function layout() {
   W = innerWidth; H = innerHeight;
   cv.width = Math.ceil(W * DPR); cv.height = Math.ceil(H * DPR);
   let s = Math.min(W / 1440, H / 900);
   let counter = H * .8, sh = 640 * s, scx = W / 2 - 170 * s;
-  let bun = { x: W / 2 + 240 * s, y: counter + 70 * s, w: 250 * s };
-  let stack = { x: W / 2 + 480 * s, y: counter + 46 * s, w: 92 * s };
+  let bun = { x: W / 2 + 250 * s, y: counter + 70 * s, w: 250 * s };
   if (PREVIEW) {
     const p = Math.min(W / 320, H / 200);
     s = p * .32; counter = H * .86; sh = H * .82; scx = W * .3;
-    bun = { x: W * .74, y: H * .9, w: 84 * p };
-    stack = { x: -999, y: -999, w: 0 };
+    bun = { x: W * .64, y: H * .9, w: 80 * p };
   }
   const sw = sh * ST_AR, sx = scx - sw / 2, sy = counter + 14 * s - sh;
   const glass = {
@@ -185,28 +239,39 @@ function layout() {
   };
   const slots = [];
   SHELF_Y.forEach(fy => COL_X.forEach(fx => slots.push({ x: sx + sw * fx, y: sy + sh * fy, w: sw * .19 })));
-  L = { s, sx, sy, sw, sh, glass, counter, bun, stack, slots };
+  const gauge = { x: bun.x + bun.w * 1.02, y: bun.y - bun.w * .02, h: bun.w * 1.02, tw: Math.max(8, bun.w * .07) };
+  L = { s, sx, sy, sw, sh, glass, counter, bun, slots, gauge };
   fogC.width = Math.ceil(glass.w); fogC.height = Math.ceil(glass.h);
   fx.fillStyle = 'rgb(236,238,240)'; fx.fillRect(0, 0, fogC.width, fogC.height);
+  const c = $('ctrls');
+  c.style.left = bun.x + 'px';
+  c.style.top = Math.min(H - 76, bun.y + 22 * s) + 'px';
+  $('bubble').style.top = Math.max(70, bun.y - bun.w * WHOLE_AR * 2) + 'px';
 }
 const fogC = document.createElement('canvas'), fx = fogC.getContext('2d');
 
+/* ---------- temperature ---------- */
+const T_START = 88, T_ROOM = 20, T_HOT = 66, T_COLD = 46, T_GIVEUP = 38, T_LO = 20, T_HI = 95;
+const heatOf = T => clamp((T - 30) / (T_START - 30), 0, 1);
+const zoneOf = T => T >= T_HOT ? 'hot' : T < T_COLD ? 'cold' : 'warm';
+const ZONE_RGB = { hot: '255,104,72', warm: '255,178,92', cold: '128,176,255' };
+const LINES = { hot: '앗뜨거!', warm: '따뜻하다~', cold: '다 식었네..' };
+
 /* ---------- state ---------- */
-let tray = [], held = null, flying = null, stack = [], steam = [], drops = [];
-let door = 0, doorOpenT = 0, fogBoost = 0, wind = 0, blowing = false;
-let refillT = 0, refillIdx = 0, clock = 0, ventT = 0;
-const ptr = { x: -999, y: -999, lx: -999, ly: -999, down: false, dx0: 0, dy0: 0, moved: false, onBun: false, downT: 0 };
+let tray = [], held = null, flying = null, steam = [], drops = [];
+let door = 0, doorOpenT = 0, fogBoost = 0, wind = 0, blowing = false, blowHold = false, blowT = 0;
+let refillT = 0, refillIdx = 0, clock = 0, ventT = 0, bubbleT = 0, gaugeA = 0, gaugeT = T_START, eaten = 0;
+const ptr = { x: -999, y: -999, lx: -999, ly: -999, down: false, dx0: 0, dy0: 0, moved: false };
 
 function fillTray(animated) {
   tray = Array.from({ length: 12 }, () => ({ type: (Math.random() * TYPES.length) | 0, present: !animated, pop: animated ? 0 : 1 }));
 }
 function makeHeld(type) {
-  return { type, heat: 1, split: 0, splitTarget: 0, age: 0, cold: 0 };
+  return { type, temp: T_START, split: 0, splitTarget: 0, age: 0, bite: null };
 }
 
 function takeBun(i) {
-  if (flying || !tray[i].present) return;
-  if (held) toStack(held);
+  if (flying || held || !tray[i].present) return;
   const sl = L.slots[i];
   tray[i].present = false;
   flying = { type: tray[i].type, from: { x: sl.x, y: sl.y, w: sl.w }, t: 0 };
@@ -214,17 +279,27 @@ function takeBun(i) {
   sound.door();
   for (let k = 0; k < 30; k++) emit(sl.x + rand(-.5, .5) * sl.w, sl.y - rand(0, .6) * sl.w, 1.2, 1.2);
 }
-function toStack(b) {
-  stack.push({ type: b.type, heat: b.heat, split: b.split, ox: rand(-.12, .12), rot: rand(-.12, .12) });
-  if (stack.length > 6) stack.shift();
-  sound.set();
-}
 function splitBun() {
-  if (!held || held.splitTarget) return;
+  if (!held || held.splitTarget || held.bite) return;
   held.splitTarget = 1;
   sound.tear();
-  const b = L.bun, h = b.w * WHOLE_AR;
-  for (let k = 0; k < 40; k++) emit(b.x + rand(-.12, .12) * b.w, b.y - h * rand(.3, .8), 1.4, 1.3 + held.heat * .5);
+  const b = L.bun, h = bunH();
+  for (let k = 0; k < 40; k++) emit(b.x + rand(-.12, .12) * b.w, b.y - h * rand(.3, .8), 1.4, 1 + heatOf(held.temp) * .8);
+}
+/* the off-screen person takes a bite */
+function eat(auto) {
+  if (!held || held.bite) return;
+  held.bite = { t: 0, kind: zoneOf(held.temp), said: false, auto: !!auto };
+  blowHold = false; blowT = 0;
+}
+function say(kind) {
+  const el = $('bubble');
+  el.textContent = LINES[kind];
+  el.className = 'bubble ' + kind;
+  void el.offsetWidth;
+  el.classList.add('on');
+  bubbleT = 2.6;
+  sound.react(kind);
 }
 
 /* steam: soft puffs; breath: cool streaks toward the bun */
@@ -289,6 +364,39 @@ function stepFog(dt) {
 
 /* ---------- simulation ---------- */
 const bunH = () => L.bun.w * WHOLE_AR;
+function biteOffset() {
+  const bt = held && held.bite, b = L.bun, h = bunH();
+  if (!bt) return { dx: 0, dy: 0, sc: 1, a: 1, up: 0 };
+  const up = ease(clamp(bt.t / .45, 0, 1));
+  let dx = up * b.w * .45, dy = -up * h * 1.25, sc = 1 + up * .1, a = 1, lift = up;
+  if (bt.t > .45) {
+    const u = clamp((bt.t - .45) / (bt.kind === 'hot' ? .6 : .5), 0, 1);
+    if (bt.kind === 'hot') {
+      const e = 1 - ease(u);
+      dx = b.w * .45 * e + Math.sin(bt.t * 70) * b.w * .03 * e; dy = -h * 1.25 * e; sc = 1 + .1 * e; lift = e;
+    } else {
+      const e = ease(u);
+      dx = b.w * (.45 + .8 * e); dy = -h * (1.25 + 1.4 * e); sc = 1.1 - .2 * e; a = 1 - e;
+    }
+  }
+  return { dx, dy, sc, a, up: lift };
+}
+function stepBite(dt) {
+  const bt = held.bite, b = L.bun, h = bunH();
+  bt.t += dt;
+  if (!bt.crunch && bt.t > .34) { bt.crunch = true; if (bt.kind !== 'hot') sound.bite(); }
+  if (!bt.said && bt.t >= .45) {
+    bt.said = true; say(bt.kind);
+    if (bt.kind === 'hot') {
+      const o = biteOffset();
+      for (let k = 0; k < 26; k++) emit(b.x + o.dx + rand(-.3, .3) * b.w, b.y + o.dy - h * rand(.4, .9), 1.6, 1.3);
+    }
+  }
+  if (bt.t >= (bt.kind === 'hot' ? 1.05 : .95)) {
+    if (bt.kind === 'hot') held.bite = null;
+    else { held = null; eaten++; }
+  }
+}
 function step(dt) {
   clock += dt;
   if (doorOpenT > 0) { doorOpenT -= dt; if (doorOpenT <= 0) { sound.shut(); fogBoost = 1.4; } }
@@ -307,39 +415,42 @@ function step(dt) {
   }
 
   const b = L.bun, h = bunH();
-  if (ptr.down && ptr.onBun) ptr.downT += dt;
-  blowing = !!held && ptr.down && ptr.onBun && ptr.downT > .22 && (held.splitTarget || Math.abs(ptr.x - ptr.dx0) < b.w * .12);
-  const dir = ptr.x < b.x ? 1 : -1;
-  wind += ((blowing ? dir * 160 * L.s : 0) - wind) * Math.min(1, dt * 3);
+  blowT = Math.max(0, blowT - dt);
+  blowing = !!held && !held.bite && (blowHold || blowT > 0);
+  wind += ((blowing ? -160 * L.s : 0) - wind) * Math.min(1, dt * 3);
 
   if (held) {
     held.age += dt;
     held.split += (held.splitTarget - held.split) * Math.min(1, dt * 7);
-    const k = (held.split > .5 ? 1 / 16 : 1 / 30) + (blowing ? 1 / 4 : 0);
-    held.heat -= held.heat * k * dt;
-    const rate = (held.split > .5 ? 9 : 3) * Math.pow(held.heat, 1.3);
+    if (!held.bite) {
+      const open = held.split > .5;
+      const k = (open ? 1 / 13 : 1 / 38) + (blowing ? (open ? 1 / 5 : 1 / 8) : 0);
+      held.temp = T_ROOM + (held.temp - T_ROOM) * Math.exp(-k * dt);
+      if (held.temp < T_GIVEUP) eat(true);
+    }
+  }
+  if (held && !held.bite) {
+    const heat = heatOf(held.temp);
+    const rate = (held.split > .5 ? 9 : 3) * Math.pow(heat, 1.3);
     const n = rate * dt + (Math.random() < (rate * dt) % 1 ? 1 : 0) | 0;
     for (let i = 0; i < n; i++) {
       let x;
-      if (held.split > .5) x = b.x + (Math.random() < .5 ? -1 : 1) * (b.w * .03 + held.split * b.w * .17) * rand(.5, 1.5);
+      if (held.split > .5) x = b.x + (Math.random() < .5 ? -1 : 1) * (b.w * .03 + held.split * b.w * .08) * rand(.5, 1.5);
       else x = b.x + rand(-.3, .3) * b.w;
-      const q = emit(x, b.y - h * rand(.35, .85), .8 + held.heat * .6, .7 + held.heat * .8 + held.split * .3);
+      const q = emit(x, b.y - h * rand(.35, .85), .8 + heat * .6, .7 + heat * .8 + held.split * .3);
       if (q) q.vx *= 1.8;
     }
-    if (blowing && Math.random() < dt * 28) emit(b.x - dir * b.w * rand(.7, .95), b.y - h * rand(.3, .75), 1, 1.2, dir);
-    if (held.heat < .06) {
-      held.cold += dt;
-      if (held.cold > 2.4) { toStack(held); held = null; }
-    }
+    if (blowing && Math.random() < dt * 28) emit(b.x + b.w * rand(.7, .95), b.y - h * rand(.3, .75), 1, 1.2, -1);
   }
-  stack.forEach((c, i) => {
-    c.heat -= c.heat * dt / 30;
-    if (Math.random() < dt * 1.2 * c.heat) { const p = stackPos(i); emit(p.x, p.y - L.stack.w * .6, .6, .5); }
-  });
+  if (held && held.bite) stepBite(dt);
 
-  if (refillIdx > 0 || (!PREVIEW && !flying && tray.every(t => !t.present))) {
+  gaugeA += ((held ? 1 : 0) - gaugeA) * Math.min(1, dt * 4);
+  if (held) gaugeT = held.temp;
+  if (bubbleT > 0) { bubbleT -= dt; if (bubbleT <= 0) $('bubble').classList.remove('on'); }
+
+  if (refillIdx > 0 || (!PREVIEW && !flying && !held && tray.every(t => !t.present))) {
     refillT += dt;
-    while (refillIdx < 12 && refillT > 3.5 + refillIdx * .22) {
+    while (refillIdx < 12 && refillT > 2.5 + refillIdx * .22) {
       const t = tray[refillIdx];
       t.present = true; t.pop = 0; t.type = (Math.random() * TYPES.length) | 0;
       refillIdx++; sound.pop();
@@ -350,11 +461,7 @@ function step(dt) {
 
   stepSteam(dt);
   stepFog(dt);
-  sound.level(held ? held.heat * (.4 + held.split * .6) + door * .5 : door * .5, blowing);
-}
-function stackPos(i) {
-  const c = stack[i], w = L.stack.w;
-  return { x: L.stack.x + ((i % 3) - 1) * w * .95 + c.ox * w, y: L.stack.y - Math.floor(i / 3) * w * .62 };
+  sound.level(held ? heatOf(held.temp) * (.4 + held.split * .6) + door * .5 : door * .5, blowing);
 }
 
 /* ---------- drawing ---------- */
@@ -365,6 +472,7 @@ function layer(name, x, y, w, h, hv, a) {
   ctx.globalAlpha = 1;
 }
 function shadow(w, a) {
+  if (a <= .01) return;
   ctx.save(); ctx.scale(1, .16);
   const g = ctx.createRadialGradient(0, 0, 0, 0, 0, w * .56);
   g.addColorStop(0, `rgba(6,4,3,${.5 * a})`); g.addColorStop(1, 'rgba(6,4,3,0)');
@@ -372,16 +480,16 @@ function shadow(w, a) {
   ctx.restore();
 }
 /* x, yb = bottom centre of the bun */
-function drawBun(x, yb, w, ti, heat, split, rot, alpha = 1) {
+function drawBun(x, yb, w, ti, heat, split, rot, alpha = 1, shadowA = alpha) {
   const t = TYPES[ti], h = w * WHOLE_AR * (1 - (1 - heat) * .05);
   const hv = ease(clamp(heat * 1.15, 0, 1));
   ctx.save(); ctx.translate(x, yb); ctx.rotate(rot || 0);
-  shadow(w * (1 + split * .35), alpha);
+  shadow(w * (1 + split * .35), shadowA);
   const wa = 1 - clamp(split * 3, 0, 1);
   if (wa > 0) layer(`whole_${t}`, -w / 2, -h, w, h, hv, alpha * wa);
   const lim = IMG[`half_${t}_L`], rim = IMG[`half_${t}_R`];
   if (split > .01 && lim && rim) {
-    const k = w * 1.1 / (lim.width + rim.width), d = split * w * .17, ha = alpha * clamp(split * 3, 0, 1);
+    const k = w * 1.1 / (lim.width + rim.width), d = split * w * -.035, ha = alpha * clamp(split * 3, 0, 1);
     const lw = lim.width * k, rw = rim.width * k, lh = lim.height * k * h / (w * WHOLE_AR), rh = rim.height * k * h / (w * WHOLE_AR);
     const mid = -(lw + rw) / 2 + lw;
     if (t === 'pizza' && split < .995) {
@@ -393,8 +501,8 @@ function drawBun(x, yb, w, ti, heat, split, rot, alpha = 1) {
         ctx.beginPath(); ctx.moveTo(mid - d - w * .02, y); ctx.quadraticCurveTo(mid, y + d * .5, mid + d + w * .02, y); ctx.stroke();
       });
     }
-    ctx.save(); ctx.translate(mid - d, 0); ctx.rotate(-split * .1); layer(`half_${t}_L`, -lw, -lh, lw, lh, hv, ha); ctx.restore();
-    ctx.save(); ctx.translate(mid + d, 0); ctx.rotate(split * .1); layer(`half_${t}_R`, 0, -rh, rw, rh, hv, ha); ctx.restore();
+    ctx.save(); ctx.translate(mid - d, 0); ctx.rotate(-split * .05); layer(`half_${t}_L`, -lw, -lh, lw, lh, hv, ha); ctx.restore();
+    ctx.save(); ctx.translate(mid + d, 0); ctx.rotate(split * .05); layer(`half_${t}_R`, 0, -rh, rw, rh, hv, ha); ctx.restore();
   }
   ctx.restore();
 }
@@ -432,7 +540,7 @@ function drawBackground() {
   const sp = ctx.createRadialGradient(scx, c, 0, scx, c, L.sw * .9);
   sp.addColorStop(0, 'rgba(255,170,90,.14)'); sp.addColorStop(1, 'rgba(255,170,90,0)');
   ctx.fillStyle = sp; ctx.fillRect(0, c, W, H - c);
-  const heat = held ? held.heat : 0, b = L.bun;
+  const heat = held ? heatOf(held.temp) : 0, b = L.bun;
   const pg = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.w * 1.4);
   pg.addColorStop(0, `rgba(255,160,80,${heat * .26})`); pg.addColorStop(1, 'rgba(255,160,80,0)');
   ctx.fillStyle = pg; ctx.fillRect(0, c, W, H - c);
@@ -458,6 +566,65 @@ function drawSteamer() {
   ctx.restore();
 }
 
+/* thermometer: three zones (cold / warm / hot), no words */
+function drawGauge() {
+  if (gaugeA < .01) return;
+  const g = L.gauge, T = gaugeT, z = zoneOf(T), col = ZONE_RGB[z];
+  const r = g.tw / 2, bulb = g.tw * 1.05, top = g.y - g.h, base = g.y - bulb;
+  const y0 = base - bulb * .7, y1 = top + r * 1.6;
+  const yOf = v => y0 - (clamp(v, T_LO, T_HI) - T_LO) / (T_HI - T_LO) * (y0 - y1);
+  ctx.save(); ctx.globalAlpha = gaugeA; ctx.lineCap = 'round';
+
+  const zx = g.x - g.tw * 1.25;
+  [['cold', T_LO, T_COLD], ['warm', T_COLD, T_HOT], ['hot', T_HOT, T_HI]].forEach(([n, a, b]) => {
+    const cur = n === z;
+    ctx.strokeStyle = `rgba(${ZONE_RGB[n]},${cur ? .95 : .28})`; ctx.lineWidth = cur ? 4 : 2.5;
+    ctx.beginPath(); ctx.moveTo(zx, yOf(a) - 3); ctx.lineTo(zx, yOf(b) + 3); ctx.stroke();
+  });
+
+  if (z === 'warm') {
+    const gl = ctx.createRadialGradient(g.x, (yOf(T_COLD) + yOf(T_HOT)) / 2, 0, g.x, (yOf(T_COLD) + yOf(T_HOT)) / 2, g.tw * 4);
+    gl.addColorStop(0, `rgba(255,178,92,${.18 + .06 * Math.sin(clock * 3)})`); gl.addColorStop(1, 'rgba(255,178,92,0)');
+    ctx.fillStyle = gl; ctx.fillRect(g.x - g.tw * 4, yOf(T_HOT) - g.tw * 4, g.tw * 8, yOf(T_COLD) - yOf(T_HOT) + g.tw * 8);
+  }
+
+  ctx.fillStyle = 'rgba(255,250,240,.07)'; ctx.strokeStyle = 'rgba(255,240,220,.3)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.roundRect(g.x - r, top, g.tw, base - top, r); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(g.x, base, bulb, 0, 7); ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = `rgb(${col})`; ctx.shadowColor = `rgba(${col},.7)`; ctx.shadowBlur = g.tw * 1.4;
+  const lw = g.tw * .46, ly = yOf(T);
+  ctx.beginPath(); ctx.roundRect(g.x - lw / 2, ly, lw, base - ly, lw / 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(g.x, base, bulb * .72, 0, 7); ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.strokeStyle = 'rgba(255,240,220,.45)'; ctx.lineWidth = 1.2;
+  [T_COLD, T_HOT].forEach(v => { const y = yOf(v); ctx.beginPath(); ctx.moveTo(g.x + r + 2, y); ctx.lineTo(g.x + r + g.tw * .55, y); ctx.stroke(); });
+
+  const ix = g.x + g.tw * 1.6, u = g.tw * .5;
+  const hy = (yOf(T_HOT) + yOf(T_HI)) / 2, wy = (yOf(T_COLD) + yOf(T_HOT)) / 2, cy = (yOf(T_LO) + yOf(T_COLD)) / 2;
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = `rgba(${ZONE_RGB.hot},${z === 'hot' ? .95 : .4})`;
+  [-1, 0, 1].forEach(i => {
+    ctx.beginPath(); ctx.moveTo(ix + i * u * .8, hy + u * 1.2);
+    ctx.bezierCurveTo(ix + i * u * .8 + u * .6, hy + u * .4, ix + i * u * .8 - u * .6, hy - u * .4, ix + i * u * .8, hy - u * 1.2); ctx.stroke();
+  });
+  ctx.fillStyle = `rgba(${ZONE_RGB.warm},${z === 'warm' ? .95 : .4})`;
+  ctx.beginPath(); ctx.moveTo(ix, wy + u * .9);
+  ctx.bezierCurveTo(ix - u * 1.5, wy - u * .1, ix - u * .6, wy - u * 1.3, ix, wy - u * .45);
+  ctx.bezierCurveTo(ix + u * .6, wy - u * 1.3, ix + u * 1.5, wy - u * .1, ix, wy + u * .9); ctx.fill();
+  ctx.strokeStyle = `rgba(${ZONE_RGB.cold},${z === 'cold' ? .95 : .4})`;
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI / 3;
+    ctx.beginPath(); ctx.moveTo(ix - Math.cos(a) * u, cy - Math.sin(a) * u); ctx.lineTo(ix + Math.cos(a) * u, cy + Math.sin(a) * u); ctx.stroke();
+  }
+
+  ctx.fillStyle = `rgba(${col},.95)`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.font = `700 ${Math.max(11, g.tw * 1.25)}px 'Space Mono', monospace`;
+  ctx.fillText(`${Math.round(T)}°`, g.x, top - g.tw * .7);
+  ctx.restore();
+}
+
 function drawSteam() {
   steam.forEach(p => {
     const k = p.life / p.max;
@@ -475,10 +642,12 @@ function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   drawBackground();
   drawSteamer();
-  stack.forEach((c, i) => { const p = stackPos(i); drawBun(p.x, p.y, L.stack.w, c.type, c.heat, c.split, c.rot); });
   const b = L.bun;
-  if (held) drawBun(b.x, b.y, b.w, held.type, held.heat, held.split, 0);
-  else if (!flying && !PREVIEW) {
+  if (held) {
+    const o = biteOffset();
+    ctx.save(); ctx.translate(b.x, b.y); shadow(b.w * (1 + held.split * .35), 1 - o.up * .8); ctx.restore();
+    drawBun(b.x + o.dx, b.y + o.dy, b.w * o.sc, held.type, heatOf(held.temp), held.split, o.dx / b.w * .25, o.a, 0);
+  } else if (!flying && !PREVIEW) {
     ctx.strokeStyle = 'rgba(255,230,200,.1)'; ctx.setLineDash([4 * L.s, 7 * L.s]); ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.ellipse(b.x, b.y, b.w * .56, b.w * .09, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]);
   }
@@ -486,24 +655,21 @@ function draw() {
     const t = 1 - Math.pow(1 - Math.min(1, flying.t), 3), f = flying.from;
     drawBun(lerp(f.x, b.x, t), lerp(f.y, b.y, t) - Math.sin(t * Math.PI) * 110 * L.s, lerp(f.w, b.w, t), flying.type, 1, 0, 0);
   }
+  drawGauge();
   drawSteam();
 }
 
 /* ---------- input ---------- */
 function pos(e) { return { x: e.clientX, y: e.clientY }; }
-function inBun(x, y) {
-  if (!held) return false; const b = L.bun, h = bunH();
-  return ((x - b.x) / (b.w * (.55 + held.split * .25))) ** 2 + ((y - (b.y - h * .5)) / (h * .62)) ** 2 < 1;
-}
 function slotAt(x, y) {
   const g = L.glass;
-  if (x < g.x || x > g.x + g.w || y < g.y || y > g.y + g.h) return -1;
+  if (held || x < g.x || x > g.x + g.w || y < g.y || y > g.y + g.h) return -1;
   return tray.findIndex((t, i) => { const s = L.slots[i]; return t.present && Math.abs(x - s.x) < s.w * .55 && y < s.y + s.w * .05 && y > s.y - s.w * .95; });
 }
 cv.addEventListener('pointerdown', e => {
   sound.kick();
   const p = pos(e);
-  Object.assign(ptr, { x: p.x, y: p.y, lx: p.x, ly: p.y, down: true, dx0: p.x, dy0: p.y, moved: false, downT: 0, onBun: inBun(p.x, p.y) });
+  Object.assign(ptr, { x: p.x, y: p.y, lx: p.x, ly: p.y, down: true, dx0: p.x, dy0: p.y, moved: false });
   cv.setPointerCapture(e.pointerId);
 });
 cv.addEventListener('pointermove', e => {
@@ -513,30 +679,44 @@ cv.addEventListener('pointermove', e => {
   if (!PREVIEW && door < .3) wipe(ptr.lx, ptr.ly, p.x, p.y, ptr.down ? .85 : .3);
   ptr.lx = p.x; ptr.ly = p.y;
   if (ptr.down && Math.hypot(p.x - ptr.dx0, p.y - ptr.dy0) > 7) ptr.moved = true;
-  if (ptr.down && ptr.onBun && held && !held.splitTarget && Math.abs(p.x - ptr.dx0) > L.bun.w * .25) splitBun();
-  cv.style.cursor = ptr.down && ptr.onBun ? 'grabbing' : inBun(p.x, p.y) ? 'grab' : slotAt(p.x, p.y) >= 0 ? 'pointer' : 'default';
+  cv.style.cursor = slotAt(p.x, p.y) >= 0 ? 'pointer' : 'default';
 });
 cv.addEventListener('pointerup', e => {
   const p = pos(e);
-  if (ptr.down && !ptr.moved && !ptr.onBun) { const i = slotAt(p.x, p.y); if (i >= 0) takeBun(i); }
-  ptr.down = false; ptr.onBun = false;
+  if (ptr.down && !ptr.moved) { const i = slotAt(p.x, p.y); if (i >= 0) takeBun(i); }
+  ptr.down = false;
 });
-cv.addEventListener('pointercancel', () => { ptr.down = false; ptr.onBun = false; });
+cv.addEventListener('pointercancel', () => { ptr.down = false; });
 
-let hintText = '';
-function updateHint() {
-  let h = '유리를 닦고, 호빵을 눌러 꺼내요';
-  if (held && held.cold > 0) h = '다 식었어요. 하나 더 꺼내요';
-  else if (held && !held.splitTarget) h = '옆으로 끌면 갈라져요 · 꾹 누르면 후 불어요';
-  else if (held) h = '꾹 누르면 후 불어요';
-  if (h !== hintText) { hintText = h; $('hint').textContent = h; }
+const bBlow = $('bBlow'), bSplit = $('bSplit'), bEat = $('bEat');
+bBlow.addEventListener('pointerdown', e => {
+  sound.kick();
+  if (!held || held.bite) return;
+  blowHold = true; blowT = Math.max(blowT, .6);
+  bBlow.setPointerCapture(e.pointerId);
+});
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => bBlow.addEventListener(n, () => { blowHold = false; }));
+bSplit.addEventListener('click', () => { sound.kick(); splitBun(); });
+bEat.addEventListener('click', () => { sound.kick(); eat(false); });
+
+let uiKey = '';
+function updateUI() {
+  const busy = !held || !!held.bite;
+  const key = [!!held, busy, held && held.splitTarget, blowing, flying ? 1 : 0, eaten > 0].join();
+  if (key === uiKey) return;
+  uiKey = key;
+  $('ctrls').classList.toggle('on', !!held);
+  bBlow.disabled = busy; bEat.disabled = busy;
+  bSplit.disabled = busy || !!held.splitTarget;
+  bBlow.classList.toggle('active', blowing);
+  $('hint').textContent = held || flying ? '' : eaten ? '하나 더 꺼내요' : '유리를 닦고, 호빵을 눌러 꺼내요';
 }
 
 /* ---------- boot ---------- */
 let last = 0;
 function frame(now) {
   const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
-  if (!PREVIEW) { step(dt); updateHint(); }
+  if (!PREVIEW) { step(dt); updateUI(); }
   draw();
   requestAnimationFrame(frame);
 }
@@ -546,14 +726,15 @@ async function boot() {
   await Promise.all([
     loadImages(),
     document.fonts.load("500 12px 'Noto Sans KR'", '호빵').catch(() => {}),
-    document.fonts.load("700 10px 'Space Mono'", 'INDEX').catch(() => {}),
+    document.fonts.load("700 10px 'Space Mono'", 'INDEX 0°').catch(() => {}),
   ]);
   if (PREVIEW) {
-    held = makeHeld(0); held.split = held.splitTarget = 1;
+    held = makeHeld(0); held.split = held.splitTarget = 1; held.temp = 60;
     const g = L.glass;
     wipe(g.x, g.y + g.h * .25, g.x + g.w, g.y + g.h * .55, 1);
     wipe(g.x, g.y + g.h * .35, g.x + g.w, g.y + g.h * .62, 1);
     for (let i = 0; i < 200; i++) step(1 / 60);
+    gaugeA = 1;
   } else {
     sound.kick(); setTimeout(() => sound.kick(), 400);
   }
