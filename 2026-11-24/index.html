@@ -428,7 +428,7 @@ const distOf = c => Math.hypot(c.x, c.z, c.h);
 function newShape(c) {
   c.hint = Math.random() < .28 ? HINTS[Math.random() * HINTS.length | 0] : null;
   c.shape = c.hint ? hintShape(c.hint) : cumulusShape();
-  c.s = rand(.44, .62) * (1 + distOf(c) * .035);
+  c.s = rand(.6, .82) * (1 + distOf(c) * .035);
   c.morph = null; c.label = null; c.fd = null; c.bmp = null; c.told = false; c.wob = 0;
   c.nox = Math.random() * 256; c.noy = Math.random() * 256;
 }
@@ -439,7 +439,7 @@ function seedClouds() {
     const c = { x: rand(-L, L), z: rand(-L, L), h: HC * rand(.85, 1.9) };
     const d = distOf(c);
     if (Math.hypot(c.x, c.z) < 1.1 || d < 2.3 || d > L * 1.3) continue;
-    if (CLOUDS.some(o => Math.hypot(o.x - c.x, o.z - c.z) < 2.7 + d * .17)) continue;
+    if (CLOUDS.some(o => Math.hypot(o.x - c.x, o.z - c.z) < 3.4 + d * .2)) continue;
     newShape(c);
     CLOUDS.push(c);
   }
@@ -824,7 +824,6 @@ function friendTick() {
 /* ---------- a few birds crossing the sky now and then ---------- */
 const BIRDS = [];
 const birdImg = new Image(); birdImg.src = 'birds.webp';
-const SIDE_FR = [0, 3, 5, 6], BELOW_FR = [2, 4, 7];
 let nextFlock = 9;
 function flyBirds(dt) {
   if (now > nextFlock && pitch > .1) {
@@ -833,29 +832,29 @@ function flyBirds(dt) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw), lx = Math.cos(yaw), lz = -Math.sin(yaw);
     const h = d * Math.tan(clamp(pitch + rand(-.12, .1), .08, 1));
     for (let i = 0; i < n; i++) {
-      const back = (i + 1 >> 1) * .35, off = (i & 1 ? 1 : -1) * (i + 1 >> 1) * .3;
+      let k; const back = (i + 1 >> 1) * .35, off = (i & 1 ? 1 : -1) * (i + 1 >> 1) * .3;
       const px = -side * (7 + back), pd = d + off;
-      const below = Math.random() < .5, fr = (below ? BELOW_FR : SIDE_FR)[Math.random() * (below ? 3 : 4) | 0];
-      BIRDS.push({ x: fx * pd + lx * px, z: fz * pd + lz * px, h: h + back * .15, vx: lx * side * .75, vz: lz * side * .75, ph: Math.random() * 6, life: 26, below, fr, flip: !below && side < 0 });
+      BIRDS.push({ x: fx * pd + lx * px, z: fz * pd + lz * px, h: h + back * .15, vx: lx * side * .7 * (k = rand(.94, 1.06)), vz: lz * side * .7 * k, ph: Math.random() * 6, rate: rand(7, 9), life: 26, flip: side < 0 });
     }
     if (Math.random() < .35 && !bubble.classList.contains('on')) later(pick(['어, 새다', '새들도 구름 구경 가나 봐']), 2500, 2600);
   }
   if (!birdImg.complete || !birdImg.naturalWidth) return;
-  const CW = birdImg.naturalWidth / 8, CH = birdImg.naturalHeight;
+  const CW = birdImg.naturalWidth / 4, CH = birdImg.naturalHeight;
   for (let i = BIRDS.length - 1; i >= 0; i--) {
     const b = BIRDS[i];
     b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt;
     if (b.life < 0) { BIRDS.splice(i, 1); continue; }
-    const p = proj(b.x, b.h + Math.sin(now * .8 + b.ph) * .03, b.z);
+    const glide = Math.sin(now * .35 + b.ph) > .45;
+    if (!glide) b.flap = (b.flap || 0) + dt * b.rate;
+    const fr = glide ? 1 : (b.flap | 0) % 4;
+    const lift = glide ? 0 : Math.sin(b.flap / 4 * Math.PI * 2) * .012;
+    const p = proj(b.x, b.h + Math.sin(now * .5 + b.ph) * .04 + lift, b.z);
     if (p.z < .5) continue;
-    const s = .16 / p.z * F;
-    let fr = b.fr;
-    if (b.below && Math.sin(now * .5 + b.ph) > .2) fr = Math.sin(now * 7 + b.ph) > 0 ? 1 : b.fr;
+    const s = .13 / p.z * F;
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.rotate(Math.sin(now * .6 + b.ph) * .05);
     if (b.flip) ctx.scale(-1, 1);
-    ctx.globalAlpha = .8 * clamp((26 - b.life) / 1.5, 0, 1) * clamp(b.life / 1.5, 0, 1);
+    ctx.globalAlpha = .75 * clamp((26 - b.life) / 1.5, 0, 1) * clamp(b.life / 1.5, 0, 1);
     ctx.drawImage(birdImg, fr * CW, 0, CW, CH, -s, -s * CH / CW, s * 2, s * 2 * CH / CW);
     ctx.restore();
   }
