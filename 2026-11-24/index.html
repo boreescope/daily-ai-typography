@@ -236,7 +236,8 @@ function cumulusShape() {
       comps.push({ t: 'p', x: lx + Math.cos(a) * .32, y: cy + Math.sin(a) * h * .5, r: rand(.2, .3), g: rand(.7, 1) });
     }
   }
-  for (let k = 0; k < 6; k++) comps.push({ t: 'p', x: (k / 5 - .5) * width * .9, y: .2, r: rand(.24, .3), g: 1 });
+  for (let k = 0; k < 6; k++) comps.push({ t: 'p', x: (k / 5 - .5) * width * .72, y: .22, r: rand(.26, .32), g: .9 });
+  for (let k = 0; k < 5; k++) comps.push({ t: 'p', x: (k / 4 - .5) * width * .6, y: .38, r: rand(.26, .32), g: .4 });
   return { comps, base: .04 };
 }
 function interiorPuffs(sil, cx, cy, size, step, r, g) {
@@ -252,7 +253,7 @@ function hintShape(g) {
   const sil = silhouette(g);
   if (!sil) return cumulusShape();
   const size = 2.6, cx = 0, cy = size * .45;
-  const comps = [{ t: 's', sil, w: 'veil', cx, cy, size, g: 1.05 }, ...interiorPuffs(sil, cx, cy, size, 20, .1, .3)];
+  const comps = [{ t: 's', sil, w: 'veil', cx, cy, size, g: .95 }, ...interiorPuffs(sil, cx, cy, size, 20, .1, .3)];
   for (let k = 0; k < 7; k++) comps.push({ t: 'p', x: rand(-.9, .9), y: cy + rand(-.8, .6), r: rand(.25, .4), g: rand(.25, .45) });
   return { comps, base: null };
 }
@@ -309,15 +310,15 @@ function makeField(shape, G) {
     }
   }
   if (shape.base !== null) for (let j = 0; j < h; j++) {
-    const f = smooth((by1 - (j + .5) / R - shape.base + .03) / .2);
-    if (f < 1) for (let i = 0; i < w; i++) D[j * w + i] *= f;
+    const f = smooth((by1 - (j + .5) / R - shape.base + .04) / .42);
+    if (f < 1) for (let i = 0; i < w; i++) D[j * w + i] = Math.min(D[j * w + i], 1.1) * f;
   }
   return D;
 }
 
 /* light comes from the upper right; density between a pixel and the sun shades it */
 const C_SH = [146, 160, 188], C_MID = [212, 220, 233], C_LIT = [255, 253, 248];
-function paint(D, G, nox, noy, img) {
+function paint(D, G, nox, noy, img, soft = 0) {
   const { bx0, by1, R, w, h } = G, P = img.data;
   const OX = [], OY = [];
   for (const s of [.07, .17, .32, .52]) { OX.push(Math.round(s * R * .45)); OY.push(Math.round(-s * R * .89)); }
@@ -330,7 +331,7 @@ function paint(D, G, nox, noy, img) {
       const n = NOISE[ty * NT + (((ux * 64 + nox) | 0) & 255)];
       const n2 = NOISE[ty2 * NT + (((ux * 150 + nox * 3) | 0) & 255)];
       const dd = d + (n - .5) * .95 * smooth(d * 1.5) + (n2 - .5) * .2;
-      const a = smooth((dd - .26) / .52);
+      const a = smooth((dd - .26 + soft * .12) / (.52 + soft * .8));
       if (a <= 0) { P[o + 3] = 0; continue; }
       let occ = 0;
       for (let s = 0; s < 4; s++) {
@@ -338,7 +339,7 @@ function paint(D, G, nox, noy, img) {
         if (x >= 0 && x < w && y >= 0 && y < h) occ += clamp(D[y * w + x] - .35, 0, 1);
       }
       const lit = 1 - occ * .16;
-      let b = .2 + .8 * lit + (n2 - .5) * .18 + (n - .5) * .1 + (1 - a) * .14 - rel * rel * .24;
+      let b = .2 + .8 * lit + (n2 - .5) * .18 + (n - .5) * .1 + (1 - a) * .06 - rel * rel * .24;
       b = clamp(b, 0, 1);
       let c0 = C_SH, c1 = C_MID, f = b * 2;
       if (b > .5) { c0 = C_MID; c1 = C_LIT; f = b * 2 - 1; }
@@ -375,11 +376,11 @@ function newShape(c) {
 function seedClouds() {
   CLOUDS.length = 0;
   let tries = 0;
-  while (CLOUDS.length < 170 && tries++ < 4000) {
+  while (CLOUDS.length < 120 && tries++ < 4000) {
     const c = { x: rand(-L, L), z: rand(-L, L), h: HC * rand(.85, 1.9) };
     const d = distOf(c);
     if (Math.hypot(c.x, c.z) < 1.1 || d < 2.3 || d > L * 1.3) continue;
-    if (CLOUDS.some(o => Math.hypot(o.x - c.x, o.z - c.z) < .9 + d * .07)) continue;
+    if (CLOUDS.some(o => Math.hypot(o.x - c.x, o.z - c.z) < 1.5 + d * .1)) continue;
     newShape(c);
     CLOUDS.push(c);
   }
@@ -397,7 +398,7 @@ function driftClouds(dt) {
 
 /* paint a cloud's field into its own small canvas; redo only when its on-screen size changes a lot */
 const MAXPX = 150000;
-function wantR(c) { return clamp(c.s / distOf(c) * F * dpr * .7, 14, 130); }
+function wantR(c) { return clamp(c.s / distOf(c) * F * dpr * .7 * (1 - smooth((distOf(c) - 5) / 11) * .45), 12, 130); }
 function ensureBitmap(c) {
   const R = wantR(c);
   if (c.bmp && c.bmp.R0 / R < 1.5 && c.bmp.R0 / R > .67) return c.bmp;
@@ -410,7 +411,7 @@ function toBitmap(c, D, G, R0, b) {
   if (b.cv.width !== G.w || b.cv.height !== G.h) { b.cv.width = G.w; b.cv.height = G.h; b.img = null; }
   const o = b.cv.getContext('2d');
   if (!b.img) b.img = o.createImageData(G.w, G.h);
-  paint(D, G, c.nox, c.noy, b.img);
+  paint(D, G, c.nox, c.noy, b.img, smooth((distOf(c) - 5) / 11));
   o.putImageData(b.img, 0, 0);
   return Object.assign(b, { G, R0 });
 }
@@ -450,10 +451,65 @@ function drawGround() {
   const w = meadow.naturalWidth * k, h = meadow.naturalHeight * k;
   const top = hy - MEADOW_HORIZON * k;
   let x = -((yaw * F) % w + w) % w;
-  for (; x < W; x += w) ctx.drawImage(meadow, x, top, w + 1, h);
+  if (!windGround(top, w, h, x)) for (; x < W; x += w) ctx.drawImage(meadow, x, top, w + 1, h);
   const y0 = hy - H * .06, y1 = hy + 110 * k, hz = ctx.createLinearGradient(0, y0, 0, y1);
   hz.addColorStop(0, 'rgba(204,220,232,0)'); hz.addColorStop((hy - y0) / (y1 - y0), 'rgba(204,220,232,.78)'); hz.addColorStop(1, 'rgba(204,220,232,0)');
   ctx.fillStyle = hz; ctx.fillRect(0, y0, W, y1 - y0);
+}
+
+/* grass in the wind: the meadow picture is bent by a small WebGL pass, gusts roll across it */
+const WG = (() => {
+  const c = document.createElement('canvas'), gl = c.getContext('webgl', { premultipliedAlpha: true });
+  if (!gl) return null;
+  const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}'));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision mediump float;varying vec2 v;uniform sampler2D tex;
+uniform vec2 res;uniform float top,tw,th,x0,hz,t,px1;
+float h1(float n){return fract(sin(n)*43758.5453);}
+float n1(float x){float i=floor(x),f=fract(x);return mix(h1(i),h1(i+1.),f*f*(3.-2.*f));}
+void main(){
+  vec2 q=vec2(v.x*res.x,(1.-v.y)*res.y);
+  float vy=(q.y-top)/th;
+  if(vy<0.||vy>1.){gl_FragColor=vec4(0.);return;}
+  float dep=clamp((vy-hz)/(1.-hz),0.,1.);
+  float gx=q.x/res.y;
+  float gust=n1(gx*1.4-t*.5)*.65+n1(gx*3.7-t*1.2+7.)*.35;
+  float sway=sin(t*1.7+gx*5.+vy*6.)*.3+(gust-.35)*1.6;
+  float flick=sin(q.y/px1*.09+gx*20.+t*4.3)*.35*dep;
+  float dx=(sway+flick)*pow(dep,1.4)*9.*px1;
+  float dy=-abs(gust)*pow(dep,1.4)*2.*px1;
+  vec2 uv=vec2(fract((q.x+dx-x0)/tw),clamp((q.y+dy-top)/th,0.,1.));
+  vec4 col=texture2D(tex,uv);
+  col.rgb+=smoothstep(.55,.95,gust)*.07*dep*col.a;
+  gl_FragColor=col;
+}`));
+  gl.linkProgram(pr); gl.useProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const U = {};
+  for (const n of ['res', 'top', 'tw', 'th', 'x0', 'hz', 't', 'px1']) U[n] = gl.getUniformLocation(pr, n);
+  return { c, gl, U, tex: null };
+})();
+function windGround(top, w, h, x) {
+  if (!WG || WG.off) return false;
+  const { c, gl, U } = WG;
+  if (!WG.tex) {
+    WG.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, WG.tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, meadow); } catch (e) { WG.off = true; return false; }
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  }
+  if (c.width !== cv.width || c.height !== cv.height) { c.width = cv.width; c.height = cv.height; }
+  gl.viewport(0, 0, c.width, c.height);
+  gl.uniform2f(U.res, c.width, c.height);
+  gl.uniform1f(U.top, top * dpr); gl.uniform1f(U.tw, w * dpr); gl.uniform1f(U.th, h * dpr); gl.uniform1f(U.x0, x * dpr);
+  gl.uniform1f(U.hz, MEADOW_HORIZON / meadow.naturalHeight); gl.uniform1f(U.t, now); gl.uniform1f(U.px1, dpr);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  ctx.drawImage(c, 0, 0, W, H);
+  return true;
 }
 
 function screenBox(c, b) {
