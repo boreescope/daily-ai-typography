@@ -230,17 +230,6 @@ float hash12(vec2 p) {
   return fract((p3.x + p3.y) * p3.z);
 }
 
-float fbm(vec2 p, float t) {
-  vec3 q = vec3(p, t);
-  float s = 0.0, a = 0.5;
-  for (int i = 0; i < 4; i++) {
-    s += a * texture(uNoise, q).r;
-    q = q * 2.03 + vec3(0.31, 0.17, 0.23);
-    a *= 0.5;
-  }
-  return s / 0.9375;
-}
-
 float shapeMask(vec2 p) {
   vec2 d = p - uShape.xy;
   float c = cos(uRot), s = sin(uRot);
@@ -255,19 +244,25 @@ float shapeMask(vec2 p) {
 }
 
 float field(vec2 p) {
-  float c = fbm(p * 0.16, uTime * 0.005);
-  float h = smoothstep(uCover, uCover + 0.22, c);
+  vec3 cq = vec3(p * 0.16, uTime * 0.005);
+  float c = texture(uNoise, cq).r * 0.66 + texture(uNoise, cq * 2.03 + vec3(0.31, 0.17, 0.23)).r * 0.34;
+  float base = smoothstep(uCover - 0.09, uCover + 0.17, c);
+  float b = texture(uNoise, vec3(p * 0.55, uTime * 0.008 + 0.3)).g * 0.62
+          + texture(uNoise, vec3(p * 1.25, uTime * 0.012 + 0.7)).g * 0.38;
+  float b2 = texture(uNoise, vec3(p * 2.6, uTime * 0.016 + 0.1)).g;
+  float lo = (1.0 - b) * 0.5 + (1.0 - b2) * 0.14;
+  float h = clamp((base - lo) / (1.0 - lo), 0.0, 1.0);
   if (uShape.w > 0.001) {
     float r = length((p - uShape.xy) / uShape.z);
     float sup = uShape.w * (1.0 - smoothstep(0.42, 0.85, r));
     float lump = texture(uNoise, vec3(p * 0.42, uTime * 0.006 + 0.5)).r;
-    float edge = texture(uNoise, vec3(p * 1.3, uTime * 0.01 + 0.2)).g;
-    float m = shapeMask(p) + (lump - 0.5) * 0.22 + (edge - 0.55) * 0.3;
-    float hs = smoothstep(0.22, 0.62, m - (1.0 - uShape.w) * 0.9) * min(1.0, uShape.w * 3.0);
-    hs *= 0.5 + 0.62 * lump;
+    float m = shapeMask(p) + (lump - 0.5) * 0.16 + (b - 0.55) * 0.42 + (b2 - 0.55) * 0.16;
+    float hs = smoothstep(0.1, 0.62, m - (1.0 - uShape.w) * 0.9) * min(1.0, uShape.w * 3.0);
+    hs = clamp((hs - lo * 0.55) / (1.0 - lo * 0.55), 0.0, 1.0);
+    hs *= 0.62 + 0.45 * lump;
     h = max(h * (1.0 - sup), hs);
   }
-  return pow(h, 0.6);
+  return pow(h, 0.6) * (0.5 + 0.42 * b + 0.22 * b2);
 }
 
 float billow(vec3 P) {
@@ -276,8 +271,8 @@ float billow(vec3 P) {
 float dens(float h, vec3 P) {
   vec3 dq = vec3(P.xy * 0.9, P.z * 0.9 + uTime * 0.012);
   float n2 = texture(uNoise, dq * 2.7 + 0.37).g;
-  float e = h * T - abs(P.z) + (billow(P) * 0.22 + (n2 - 0.5) * 0.07) * smoothstep(0.0, 0.2, h);
-  return clamp(e * 14.0, 0.0, 1.0);
+  float e = h * T - abs(P.z) + (billow(P) * 0.26 + (n2 - 0.5) * 0.03) * smoothstep(0.0, 0.25, h);
+  return clamp(e * 7.0, 0.0, 1.0) * smoothstep(0.0, 0.18, h);
 }
 
 void main() {
@@ -297,7 +292,7 @@ void main() {
   if (h0 > 0.004) {
     float hl[LSTEPS];
     for (int j = 0; j < LSTEPS; j++) hl[j] = field(p + L.xy * LS * float(j + 1));
-    vec3 sunC = vec3(1.0, 0.97, 0.92) * 1.08;
+    vec3 sunC = vec3(1.0, 0.97, 0.92) * 1.0;
     float zmax = h0 * T + 0.13;
     float dz = 2.0 * zmax / float(STEPS);
     float z = zmax - dz * fract(52.9829189 * fract(dot(frag + float(uFrame % 64) * 5.588238, vec2(0.06711056, 0.00583715))));
@@ -308,13 +303,14 @@ void main() {
         for (int j = 0; j < LSTEPS; j++) {
           float zz = z + L.z * LS * float(j + 1);
           vec3 LP = vec3(p + L.xy * LS * float(j + 1), zz);
-          sl += clamp((hl[j] * T - abs(zz) + billow(LP) * 0.22 * smoothstep(0.0, 0.2, hl[j])) * 14.0, 0.0, 1.0);
+          sl += clamp((hl[j] * T - abs(zz) + billow(LP) * 0.26 * smoothstep(0.0, 0.25, hl[j])) * 7.0, 0.0, 1.0);
         }
-        float od = sl * LS * 9.0;
-        float lt = exp(-od) * 0.6 + exp(-od * 0.25) * 0.4;
+        float od = sl * LS * 11.0 * smoothstep(0.1, 0.8, h0);
+        float lt = exp(-od) * 0.55 + exp(-od * 0.22) * 0.45;
+        lt = mix(lt, 1.0, (1.0 - smoothstep(0.02, 0.4, h0)) * 0.55);
         float powder = 1.0 - exp(-d * 3.0);
-        vec3 amb = mix(vec3(0.52, 0.61, 0.76), vec3(0.85, 0.9, 0.98), clamp(0.5 + z / T * 0.5, 0.0, 1.0));
-        vec3 S = sunC * lt * (0.55 + 0.45 * powder) + amb * 0.56;
+        vec3 amb = mix(vec3(0.46, 0.56, 0.74), vec3(0.8, 0.87, 0.97), clamp(0.5 + z / T * 0.5, 0.0, 1.0));
+        vec3 S = sunC * lt * (0.5 + 0.5 * powder) + amb * 0.5;
         float a = exp(-d * 55.0 * dz);
         col += tr * S * (1.0 - a);
         tr *= a;
