@@ -428,18 +428,18 @@ const distOf = c => Math.hypot(c.x, c.z, c.h);
 function newShape(c) {
   c.hint = Math.random() < .28 ? HINTS[Math.random() * HINTS.length | 0] : null;
   c.shape = c.hint ? hintShape(c.hint) : cumulusShape();
-  c.s = rand(.3, .48) * (1 + distOf(c) * .035);
+  c.s = rand(.44, .62) * (1 + distOf(c) * .035);
   c.morph = null; c.label = null; c.fd = null; c.bmp = null; c.told = false; c.wob = 0;
   c.nox = Math.random() * 256; c.noy = Math.random() * 256;
 }
 function seedClouds() {
   CLOUDS.length = 0;
   let tries = 0;
-  while (CLOUDS.length < 120 && tries++ < 4000) {
+  while (CLOUDS.length < 80 && tries++ < 6000) {
     const c = { x: rand(-L, L), z: rand(-L, L), h: HC * rand(.85, 1.9) };
     const d = distOf(c);
     if (Math.hypot(c.x, c.z) < 1.1 || d < 2.3 || d > L * 1.3) continue;
-    if (CLOUDS.some(o => Math.hypot(o.x - c.x, o.z - c.z) < 1.5 + d * .1)) continue;
+    if (CLOUDS.some(o => Math.hypot(o.x - c.x, o.z - c.z) < 2.7 + d * .17)) continue;
     newShape(c);
     CLOUDS.push(c);
   }
@@ -823,6 +823,8 @@ function friendTick() {
 
 /* ---------- a few birds crossing the sky now and then ---------- */
 const BIRDS = [];
+const birdImg = new Image(); birdImg.src = 'birds.webp';
+const SIDE_FR = [0, 3, 5, 6], BELOW_FR = [2, 4, 7];
 let nextFlock = 9;
 function flyBirds(dt) {
   if (now > nextFlock && pitch > .1) {
@@ -833,24 +835,29 @@ function flyBirds(dt) {
     for (let i = 0; i < n; i++) {
       const back = (i + 1 >> 1) * .35, off = (i & 1 ? 1 : -1) * (i + 1 >> 1) * .3;
       const px = -side * (7 + back), pd = d + off;
-      BIRDS.push({ x: fx * pd + lx * px, z: fz * pd + lz * px, h: h + back * .15, vx: lx * side * .75, vz: lz * side * .75, ph: Math.random() * 6, life: 26 });
+      const below = Math.random() < .5, fr = (below ? BELOW_FR : SIDE_FR)[Math.random() * (below ? 3 : 4) | 0];
+      BIRDS.push({ x: fx * pd + lx * px, z: fz * pd + lz * px, h: h + back * .15, vx: lx * side * .75, vz: lz * side * .75, ph: Math.random() * 6, life: 26, below, fr, flip: !below && side < 0 });
     }
     if (Math.random() < .35 && !bubble.classList.contains('on')) later(pick(['어, 새다', '새들도 구름 구경 가나 봐']), 2500, 2600);
   }
-  ctx.strokeStyle = 'rgba(55,68,92,.55)'; ctx.lineCap = 'round';
+  if (!birdImg.complete || !birdImg.naturalWidth) return;
+  const CW = birdImg.naturalWidth / 8, CH = birdImg.naturalHeight;
   for (let i = BIRDS.length - 1; i >= 0; i--) {
     const b = BIRDS[i];
     b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt;
     if (b.life < 0) { BIRDS.splice(i, 1); continue; }
     const p = proj(b.x, b.h + Math.sin(now * .8 + b.ph) * .03, b.z);
     if (p.z < .5) continue;
-    const s = .07 / p.z * F, f = Math.sin(now * 9 + b.ph);
-    ctx.lineWidth = Math.max(1, s * .13);
-    ctx.beginPath();
-    ctx.moveTo(p.x - s, p.y - f * s * .45);
-    ctx.quadraticCurveTo(p.x - s * .4, p.y - s * .35, p.x, p.y);
-    ctx.quadraticCurveTo(p.x + s * .4, p.y - s * .35, p.x + s, p.y - f * s * .45);
-    ctx.stroke();
+    const s = .16 / p.z * F;
+    let fr = b.fr;
+    if (b.below && Math.sin(now * .5 + b.ph) > .2) fr = Math.sin(now * 7 + b.ph) > 0 ? 1 : b.fr;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(Math.sin(now * .6 + b.ph) * .05);
+    if (b.flip) ctx.scale(-1, 1);
+    ctx.globalAlpha = .8 * clamp((26 - b.life) / 1.5, 0, 1) * clamp(b.life / 1.5, 0, 1);
+    ctx.drawImage(birdImg, fr * CW, 0, CW, CH, -s, -s * CH / CW, s * 2, s * 2 * CH / CW);
+    ctx.restore();
   }
 }
 
