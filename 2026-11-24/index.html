@@ -162,20 +162,21 @@ function silhouette(item) {
 }
 
 /* sample puff targets inside a silhouette, in units of the shape size (-.5..5) */
-function sampleShape(sil) {
-  const pts = [], step = 5;
+function sampleShape(sil, step, minTh, rBase, rGain, jit) {
+  const pts = [];
   for (let gy = 0; gy < MS; gy += step) for (let gx = 0; gx < MS; gx += step) {
-    const x = gx + rand(-1.6, 1.6) + step / 2, y = gy + rand(-1.6, 1.6) + step / 2;
-    const ix = clamp(x | 0, 0, MS - 1), iy = clamp(y | 0, 0, MS - 1), i = iy * MS + ix;
-    if (sil.m[i] < .5) continue;
+    const x = gx + step / 2 + rand(-jit, jit), y = gy + step / 2 + rand(-jit, jit);
+    const i = clamp(y | 0, 0, MS - 1) * MS + clamp(x | 0, 0, MS - 1);
     const th = sil.th[i];
-    pts.push({ x: x / MS - .5, y: .5 - y / MS, r: (.028 + .03 * smooth((th - .45) / .5)) * rand(.85, 1.15), th });
+    if ((minTh ? th : sil.m[i]) < (minTh || .5)) continue;
+    pts.push({ x: x / MS - .5, y: .5 - y / MS, r: (rBase + rGain * smooth((th - .4) / .55)) * rand(.85, 1.2), th });
   }
   return pts;
 }
 
-/* ---------- puff sprites: soft round billows lit from the upper right ---------- */
-const SZ = 128, SL = 8, SS = 3, SPR = [];
+/* ---------- puff sprites: soft, ragged blobs in a few tones ---------- */
+const SZ = 128, SS = 4, TONES = [[150, 164, 188], [186, 197, 215], [218, 225, 236], [255, 253, 247]];
+const SPR = TONES.map(() => []);
 function hash2(x, y, s) {
   let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -187,35 +188,28 @@ function vnoise(x, y, s) {
   const a = hash2(xi, yi, s), b = hash2(xi + 1, yi, s), c = hash2(xi, yi + 1, s), d = hash2(xi + 1, yi + 1, s);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
-const SHADOW = [132, 150, 180], MID = [206, 215, 230], LIT = [255, 254, 250];
+const fbm = (x, y, s) => vnoise(x, y, s) * .5 + vnoise(x * 2.1, y * 2.1, s + 3) * .28 + vnoise(x * 4.3, y * 4.3, s + 9) * .14 + vnoise(x * 8.7, y * 8.7, s + 17) * .08;
 function makeSprites() {
-  for (let L = 0; L < SL; L++) for (let s = 0; s < SS; s++) {
-    const lv = L / (SL - 1), seed = s * 31 + 5;
-    const p = [rand(0, 7), rand(0, 7), rand(0, 7)];
-    const cv = document.createElement('canvas'); cv.width = cv.height = SZ;
-    const c = cv.getContext('2d'), img = c.createImageData(SZ, SZ), D = img.data;
+  for (let s = 0; s < SS; s++) {
+    const seed = s * 37 + 11, A = new Float32Array(SZ * SZ);
     for (let y = 0; y < SZ; y++) for (let x = 0; x < SZ; x++) {
-      const dx = (x + .5) / SZ * 2 - 1, dy = (y + .5) / SZ * 2 - 1;
-      const d = Math.hypot(dx, dy), th = Math.atan2(dy, dx);
-      const n = vnoise(dx * 4 + 9, dy * 4 + 9, seed) * .6 + vnoise(dx * 10 + 3, dy * 10 + 3, seed + 7) * .4;
-      const edge = .78 + .06 * Math.sin(3 * th + p[0]) + .04 * Math.sin(5 * th + p[1]) + .03 * Math.sin(9 * th + p[2]) + (n - .5) * .14;
-      const a = Math.pow(smooth((edge - d) / .26), 1.15);
-      if (a <= 0) continue;
-      const q = Math.min(1, d / edge), nz = Math.sqrt(1 - q * q);
-      const lam = clamp((dx / edge) * .45 - (dy / edge) * .62 + nz * .64, 0, 1);
-      const f = clamp(lv * .62 + lam * .55 + (n - .5) * .3 - .12, 0, 1);
-      const A = f < .5 ? SHADOW : MID, B = f < .5 ? MID : LIT, k = f < .5 ? f * 2 : f * 2 - 1;
-      const i = (y * SZ + x) * 4;
-      D[i] = A[0] + (B[0] - A[0]) * k; D[i + 1] = A[1] + (B[1] - A[1]) * k; D[i + 2] = A[2] + (B[2] - A[2]) * k;
-      D[i + 3] = a * 242;
+      const dx = (x + .5) / SZ * 2 - 1, dy = (y + .5) / SZ * 2 - 1, d = Math.hypot(dx, dy);
+      const n = fbm(dx * 2.2 + 5, dy * 2.2 + 5, seed);
+      const edge = .62 + (n - .5) * .55;
+      A[y * SZ + x] = Math.pow(smooth((edge - d) / .5 + .15), 1.4) * smooth((1 - d) / .12);
     }
-    c.putImageData(img, 0, 0);
-    SPR[L * SS + s] = cv;
+    TONES.forEach((col, t) => {
+      const cv = document.createElement('canvas'); cv.width = cv.height = SZ;
+      const c = cv.getContext('2d'), img = c.createImageData(SZ, SZ), D = img.data;
+      for (let i = 0; i < A.length; i++) { D[i * 4] = col[0]; D[i * 4 + 1] = col[1]; D[i * 4 + 2] = col[2]; D[i * 4 + 3] = A[i] * 255; }
+      c.putImageData(img, 0, 0);
+      SPR[t][s] = cv;
+    });
   }
 }
 
 /* ---------- world: clouds float on a plane above the meadow ---------- */
-const HC = 1, CLOUDS = [], DRIFT = -.022;
+const HC = 1, CLOUDS = [], DRIFT = -.022, UP_PITCH = .62;
 let W = 0, H = 0, F = 1, pitch = .05, ca = 1, sa = 0;
 const xlimOf = z => Math.max(2.5, .75 * z + 2);
 function setPitch(a) { pitch = a; ca = Math.cos(a); sa = Math.sin(a); }
@@ -223,45 +217,61 @@ function proj(x, y, z) {
   const cy = y * ca - z * sa, cz = y * sa + z * ca;
   return { x: W / 2 + x / cz * F, y: H / 2 - cy / cz * F, z: cz };
 }
+const seedOf = () => Math.random() * SS | 0;
 
 function makeCumulus(s) {
-  const puffs = [], lobes = 3 + (Math.random() * 4 | 0), width = s * rand(1.1, 1.8);
+  const puffs = [], lobes = 3 + (Math.random() * 3 | 0), width = s * rand(1.2, 1.9);
   let hmax = 0;
-  const L = [];
   for (let i = 0; i < lobes; i++) {
-    const u = lobes === 1 ? 0 : i / (lobes - 1) - .5;
-    const h = s * rand(.35, .55) * (1.25 - Math.abs(u) * 1.1);
-    L.push({ x: u * width + rand(-.08, .08) * s, z: rand(-.15, .15) * s, w: s * rand(.32, .48), h });
-    hmax = Math.max(hmax, h);
-  }
-  for (const l of L) {
-    const n = 7 + (l.h / s * 14 | 0);
-    for (let k = 0; k < n; k++) {
-      const t = Math.random() * Math.PI * 2, ph = Math.acos(Math.random()), rr = Math.sqrt(Math.random());
-      const r = s * rand(.13, .22) * (1.1 - rr * .35);
-      const oy = Math.max(r * .55, Math.cos(ph) * rr * l.h);
-      puffs.push({
-        ox: l.x + Math.cos(t) * Math.sin(ph) * rr * l.w, oy, oz: l.z + Math.sin(t) * Math.sin(ph) * rr * l.w * .8,
-        r, sh: 0, seed: Math.random() * SS | 0,
-      });
+    const u = i / (lobes - 1) - .5, lx = u * width + rand(-.1, .1) * s, lz = rand(-.15, .15) * s;
+    const h = s * rand(.32, .5) * (1.25 - Math.abs(u) * 1.1);
+    hmax = Math.max(hmax, h + s * .2);
+    puffs.push({ ox: lx, oy: h * .45, oz: lz, r: s * rand(.3, .38) * (1.1 - Math.abs(u) * .5), seed: seedOf() });
+    for (let k = 0, n = 3 + (Math.random() * 4 | 0); k < n; k++) {
+      const a = rand(.25, Math.PI - .25);
+      puffs.push({ ox: lx + Math.cos(a) * s * .3, oy: h * .5 + Math.sin(a) * h * .75, oz: lz + rand(-.12, .12) * s, r: s * rand(.16, .24), seed: seedOf() });
     }
   }
-  for (let k = 0, n = 5 + (width / s * 4 | 0); k < n; k++) {
-    puffs.push({ ox: (k / (n - 1) - .5) * width * .95, oy: s * .1, oz: rand(-.2, .2) * s, r: s * rand(.14, .2), sh: 0, seed: Math.random() * SS | 0 });
-  }
-  for (const p of puffs) p.sh = clamp(.18 + .82 * Math.pow(p.oy / (hmax + s * .2), .8) + rand(-.08, .08), 0, 1);
+  for (let k = 0; k < 4; k++) puffs.push({ ox: (k / 3 - .5) * width * .85, oy: s * .1, oz: rand(-.15, .15) * s, r: s * rand(.2, .26), seed: seedOf() });
+  for (const p of puffs) p.sh = clamp(p.oy / hmax + rand(-.06, .06), 0, 1);
   return puffs;
 }
+
+/* a cloud that already looks a little like something */
+const HINTS = ['🐇', '🐋', '🐘', '🦕', '🐈', '🐕', '🐢', '🐌', '🕊️', '🐟', '❤️', 'face', '🍄', '⛵', '🐻', '🦆'];
+const SIL = {};
+function silOf(g) { return SIL[g] || (SIL[g] = silhouette({ g })); }
+function billboard(pts, wsz, a, base) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return pts.map(p => {
+    const depth = -p.th * .07 * wsz;
+    return {
+      ox: p.x * wsz, oy: base + p.y * wsz * c + depth * s, oz: -p.y * wsz * s + depth * c,
+      r: p.r * wsz, sh: clamp((p.y + .5) * .75 + p.th * .3 + rand(-.05, .05), 0, 1), seed: seedOf(),
+    };
+  });
+}
+function makeShapeCloud(s, g) {
+  const sil = silOf(g);
+  if (!sil) return makeCumulus(s);
+  const pts = sampleShape(sil, 12, .3, .085, .05, 3.5);
+  return billboard(pts, s * 2.4, UP_PITCH, s * .9);
+}
 function newCloud(x, z) {
-  const s = rand(.32, .6) * (1 + z * .04);
-  return { x, z, s, puffs: makeCumulus(s), morph: null, label: null };
+  const s = rand(.34, .6) * (1 + z * .04);
+  const hint = Math.random() < .45 ? HINTS[Math.random() * HINTS.length | 0] : null;
+  return { x, z, s, hint, puffs: hint ? makeShapeCloud(s, hint) : makeCumulus(s), morph: null, label: null, bmp: null };
+}
+function reshape(c) {
+  const n = newCloud(c.x, c.z);
+  Object.assign(c, { s: n.s, hint: n.hint, puffs: n.puffs, morph: null, label: null, bmp: null });
 }
 function seedClouds() {
   CLOUDS.length = 0;
   for (let i = 0; i < 40; i++) {
     const z = i < 8 ? rand(0, 2.6) : Math.pow(Math.random(), .8) * 17 - 1.4, xl = xlimOf(z);
     const c = newCloud(rand(-xl, xl), z);
-    if (CLOUDS.some(o => Math.abs(o.z - c.z) < .9 && Math.abs(o.x - c.x) < .9)) { i--; continue; }
+    if (CLOUDS.some(o => Math.abs(o.z - c.z) < .9 && Math.abs(o.x - c.x) < 1)) { i--; continue; }
     CLOUDS.push(c);
   }
 }
@@ -269,34 +279,21 @@ function driftClouds(dt) {
   for (const c of CLOUDS) {
     c.x += DRIFT * dt;
     const xl = xlimOf(c.z);
-    if (c.x < -xl) {
-      c.x += xl * 2;
-      if (!c.morph || c.morph.done) Object.assign(c, { puffs: makeCumulus(c.s), morph: null, label: null });
-    }
+    if (c.x < -xl) { c.x += xl * 2; if (!c.morph || c.morph.done) reshape(c); }
   }
 }
 
 /* ---------- morph: the puffs slowly settle into the silhouette ---------- */
 const MORPH_DUR = 8;
 function shapeTargets(c, sil) {
-  const pts = sampleShape(sil);
   const cen = proj(c.x, HC, c.z);
-  const px = Math.min(H * .46, W * .4);
-  const wsz = px * cen.z / F;
+  const wsz = Math.min(H * .46, W * .4) * cen.z / F;
   let mx = 0, my = 0, mz = 0;
   for (const p of c.puffs) { mx += p.ox; my += p.oy; mz += p.oz; }
-  const n = c.puffs.length || 1; mx /= n; my /= n; mz /= n;
-  return pts.map(p => {
-    const depth = -p.th * .06 * wsz;
-    return {
-      ox: mx + p.x * wsz,
-      oy: my + p.y * wsz * ca + depth * sa,
-      oz: mz - p.y * wsz * sa + depth * ca,
-      r: p.r * wsz,
-      sh: clamp(.42 + p.y * .55 + p.x * .15 + p.th * .25 + rand(-.06, .06), 0, 1),
-      seed: Math.random() * SS | 0,
-    };
-  });
+  const n = c.puffs.length || 1;
+  const T = billboard(sampleShape(sil, 6, 0, .036, .034, 1.5), wsz, pitch, 0);
+  for (const t of T) { t.ox += mx / n; t.oy += my / n; t.oz += mz / n; }
+  return T;
 }
 const up2 = p => [p.ox, p.oy * ca - p.oz * sa];
 function startMorph(c, sil, label, known) {
@@ -354,25 +351,18 @@ function morphPuffs(c, t) {
 
 /* ---------- drawing ---------- */
 const cv = $('cv'), ctx = cv.getContext('2d');
-const A0 = .05, A1 = .62, TILT_AT = 1.6, TILT_DUR = 5.2;
-let dpr = 1, blades = [], now = 0, selected = null;
+const A0 = .05, A1 = UP_PITCH, TILT_AT = 1.6, TILT_DUR = 5.2;
+const meadow = new Image(); meadow.src = 'meadow.webp';
+const MEADOW_HORIZON = 70, RES = .6;
+let dpr = 1, now = 0, selected = null;
 function resize() {
   dpr = Math.min(devicePixelRatio || 1, 2);
   W = innerWidth; H = innerHeight; F = H * .9;
   cv.width = W * dpr; cv.height = H * dpr;
-  blades = [];
-  const n = Math.round(W / 5);
-  for (let i = 0; i < n; i++) {
-    const far = Math.random();
-    blades.push({
-      x: rand(-20, W + 20), h: H * rand(.12, .3) * (1 - far * .5), lean: rand(-.25, .25), ph: rand(0, 7),
-      col: `hsl(${rand(92, 112)},${rand(30, 45)}%,${(24 + far * 18 + rand(-4, 4)).toFixed(0)}%)`, w: rand(2, 4.5), far,
-    });
-  }
-  blades.sort((a, b) => b.far - a.far);
+  for (const c of CLOUDS) c.bmp = null;
 }
 function skyAt(e) {
-  const st = [[-.05, [214, 228, 236]], [.06, [190, 214, 234]], [.3, [146, 188, 228]], [.75, [102, 156, 214]], [1.6, [74, 128, 200]]];
+  const st = [[-.05, [206, 222, 236]], [.06, [178, 206, 234]], [.3, [138, 182, 228]], [.75, [98, 152, 214]], [1.6, [72, 126, 200]]];
   for (let i = 1; i < st.length; i++) if (e <= st[i][0] || i === st.length - 1) {
     const [e0, c0] = st[i - 1], [e1, c1] = st[i], k = clamp((e - e0) / (e1 - e0), 0, 1);
     return `rgb(${c0.map((v, j) => Math.round(v + (c1[j] - v) * k)).join(',')})`;
@@ -387,29 +377,60 @@ function drawSky() {
   sg.addColorStop(0, 'rgba(255,250,232,.55)'); sg.addColorStop(.25, 'rgba(255,248,230,.18)'); sg.addColorStop(1, 'rgba(255,248,230,0)');
   ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H);
 }
-function drawGround(t) {
+function drawGround() {
   const hy = H / 2 + Math.tan(pitch) * F;
-  if (hy > H + 10) return;
-  const hill = (k, amp, col) => {
-    ctx.beginPath(); ctx.moveTo(0, H + 400);
-    for (let x = 0; x <= W; x += 12) ctx.lineTo(x, hy - H * amp * (.6 + .4 * Math.sin(x * .004 * k + k) + .25 * Math.sin(x * .013 * k + 2 * k)));
-    ctx.lineTo(W, H + 400); ctx.closePath(); ctx.fillStyle = col; ctx.fill();
-  };
-  hill(1, .028, '#a9c3c4');
-  hill(1.7, .014, '#8fb08c');
-  const g = ctx.createLinearGradient(0, hy, 0, H);
-  g.addColorStop(0, '#93b47e'); g.addColorStop(1, '#5e8f4d');
-  ctx.fillStyle = g; ctx.fillRect(0, hy + H * .004, W, H - hy + 400);
-  const off = (Math.tan(pitch) - Math.tan(A0)) * F * 1.25;
-  if (off > H * .45) return;
-  ctx.lineCap = 'round';
-  for (const b of blades) {
-    const by = H + off + 6, sway = Math.sin(t * .9 + b.ph + b.x * .004) * 8 * (1 - b.far * .5);
-    ctx.strokeStyle = b.col; ctx.lineWidth = b.w;
-    ctx.beginPath(); ctx.moveTo(b.x, by);
-    ctx.quadraticCurveTo(b.x + b.lean * b.h * .3, by - b.h * .6, b.x + b.lean * b.h + sway, by - b.h);
-    ctx.stroke();
+  if (hy > H + 10 || !meadow.complete || !meadow.naturalWidth) return;
+  const hy0 = H / 2 + Math.tan(A0) * F;
+  const k = Math.max(W / meadow.naturalWidth, (H - hy0 + 30) / (meadow.naturalHeight - MEADOW_HORIZON));
+  const w = meadow.naturalWidth * k, h = meadow.naturalHeight * k;
+  const top = hy - MEADOW_HORIZON * k, hz = ctx.createLinearGradient(0, top - H * .12, 0, top + 12 * k);
+  hz.addColorStop(0, 'rgba(205,219,226,0)'); hz.addColorStop(1, 'rgba(205,219,226,1)');
+  ctx.fillStyle = hz; ctx.fillRect(0, top - H * .12, W, H * .12 + 12 * k);
+  ctx.drawImage(meadow, (W - w) / 2, top, w, h);
+}
+
+/* each cloud is painted once into its own small canvas, then reused while the view holds still */
+function renderCloud(c, puffs, z) {
+  const P = [];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of puffs) {
+    if (p.r <= .0005) continue;
+    const q = proj(c.x + p.ox, HC + p.oy, c.z + p.oz);
+    if (q.z <= .1) continue;
+    const d = 2.6 * p.r / q.z * F;
+    P.push([q.z, q.x, q.y, d, p]);
+    x0 = Math.min(x0, q.x - d / 2); x1 = Math.max(x1, q.x + d / 2);
+    y0 = Math.min(y0, q.y - d / 2); y1 = Math.max(y1, q.y + d / 2);
   }
+  if (!P.length || x1 < -W || x0 > W * 2 || y1 < -H || y0 > H * 2) return null;
+  P.sort((a, b) => b[0] - a[0]);
+  const k = Math.min(dpr * RES * clamp(3.5 / z, .35, 1), 1600 / Math.max(x1 - x0, y1 - y0));
+  const w = Math.ceil((x1 - x0) * k) + 4, h = Math.ceil((y1 - y0) * k) + 4;
+  const b = c.bmp && c.bmp.cv ? c.bmp : { cv: document.createElement('canvas') };
+  if (b.cv.width < w || b.cv.height < h) { b.cv.width = Math.max(w, b.cv.width); b.cv.height = Math.max(h, b.cv.height); }
+  const o = b.cv.getContext('2d');
+  o.setTransform(1, 0, 0, 1, 0, 0);
+  o.clearRect(0, 0, b.cv.width, b.cv.height);
+  o.setTransform(k, 0, 0, k, 2 - x0 * k, 2 - y0 * k);
+  for (const [, x, y, d, p] of P) {
+    const t = p.sh * 2, i = Math.min(1, t | 0), f = t - i, s = p.seed;
+    o.globalCompositeOperation = 'source-over';
+    o.globalAlpha = 1;
+    o.drawImage(SPR[i][s], x - d / 2, y - d / 2, d, d);
+    if (f > .02) { o.globalAlpha = f; o.drawImage(SPR[i + 1][s], x - d / 2, y - d / 2, d, d); }
+    o.globalCompositeOperation = 'source-atop';
+    o.globalAlpha = .22 + .5 * p.sh;
+    const e = d * .95;
+    o.drawImage(SPR[3][(s + 1) % SS], x + d * .08 - e / 2, y - d * .1 - e / 2, e, e);
+  }
+  o.globalAlpha = 1;
+  o.globalCompositeOperation = 'source-atop';
+  const g = o.createLinearGradient(0, y0 + (y1 - y0) * .55, 0, y1);
+  g.addColorStop(0, 'rgba(120,136,165,0)'); g.addColorStop(1, 'rgba(120,136,165,.45)');
+  o.fillStyle = g; o.fillRect(x0, y0, x1 - x0, y1 - y0);
+  o.globalCompositeOperation = 'source-over';
+  Object.assign(b, { x0, y0, w: (w - 4) / k, h: (h - 4) / k, sw: w - 4, sh: h - 4, pitch, cx: c.x, W, H });
+  return b;
 }
 function cloudCenter(c) { return proj(c.x, HC + c.s * .3, c.z); }
 function drawClouds(t) {
@@ -421,23 +442,21 @@ function drawClouds(t) {
     const alpha = (1 - smooth((z - 8) / 10) * .7) * smooth((xl - Math.abs(c.x)) / .9);
     if (alpha <= .01) continue;
     if (c === selected && (!c.morph || c.morph.done)) {
-      const R = c.s * 1.6 / z * F, g = ctx.createRadialGradient(cp.x, cp.y, 0, cp.x, cp.y, R);
+      const R = c.s * 1.8 / z * F, g = ctx.createRadialGradient(cp.x, cp.y, 0, cp.x, cp.y, R);
       g.addColorStop(0, `rgba(255,255,255,${.16 + .06 * Math.sin(t * 2.4)})`); g.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = g; ctx.fillRect(cp.x - R, cp.y - R, R * 2, R * 2);
     }
-    const puffs = c.morph && !c.morph.done ? morphPuffs(c, t) : c.puffs, P = [];
-    for (const p of puffs) {
-      if (p.r <= .0005) continue;
-      const q = proj(c.x + p.ox, HC + p.oy, c.z + p.oz);
-      if (q.z > .1) P.push([q.z, q, p]);
+    const morphing = c.morph && !c.morph.done;
+    const puffs = morphing ? morphPuffs(c, t) : c.puffs;
+    let b = c.bmp;
+    if (morphing || !b || Math.abs(b.pitch - pitch) > .003 || Math.abs(b.cx - c.x) > .02 * z || b.W !== W || b.H !== H) {
+      b = c.bmp = renderCloud(c, puffs, z);
     }
-    P.sort((a, b) => b[0] - a[0]);
+    if (!b) continue;
+    const dx = (c.x - b.cx) / z * F;
+    if (b.x0 + dx > W || b.x0 + dx + b.w < 0 || b.y0 > H || b.y0 + b.h < 0) continue;
     ctx.globalAlpha = alpha;
-    for (const [pz, q, p] of P) {
-      const d = 2.5 * p.r / pz * F;
-      if (q.x + d < 0 || q.x - d > W || q.y + d < 0 || q.y - d > H) continue;
-      ctx.drawImage(SPR[Math.round(p.sh * (SL - 1)) * SS + p.seed], q.x - d / 2, q.y - d / 2, d, d);
-    }
+    ctx.drawImage(b.cv, 2, 2, b.sw, b.sh, b.x0 + dx, b.y0, b.w, b.h);
     ctx.globalAlpha = 1;
   }
 }
@@ -449,7 +468,7 @@ function autoPick() {
   for (const c of CLOUDS) {
     const p = cloudCenter(c);
     if (p.z < 1.6 || p.z > 7 || p.x < W * .15 || p.x > W * .85 || p.y < H * .1 || p.y > H * .75) continue;
-    const d = Math.hypot(p.x - W / 2, p.y - H * .42) + (c.morph && !c.morph.done ? 1e4 : 0);
+    const d = Math.hypot(p.x - W / 2, p.y - H * .42) + (c.morph && !c.morph.done ? 1e4 : 0) - (c.hint ? 160 : 0);
     if (d < bd) { bd = d; best = c; }
   }
   return best;
@@ -543,7 +562,7 @@ function frame(ms) {
   now = (ms - t0) / 1000;
   if (!PREVIEW) {
     setPitch(A0 + (A1 - A0) * ease((now - TILT_AT) / TILT_DUR));
-    if (!asked && now > TILT_AT + TILT_DUR - .4) { asked = true; ask.classList.add('on'); }
+    if (!asked && now > TILT_AT + TILT_DUR - .4) { asked = true; ask.classList.add('on'); setTimeout(() => say('저 구름 뭐 닮지 않았어?'), 900); }
   }
   driftClouds(dt);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
