@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>따뜻함 — Steamed</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500&family=Space+Mono:wght@700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: #141822;
+    color: #e9e2d4;
+    font-family: 'Noto Sans KR', sans-serif;
+    user-select: none;
+  }
+  #cv { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .grain::after {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    mix-blend-mode: soft-light; opacity: .45;
+  }
+  .home-btn, .snd {
+    position: fixed; top: 18px; z-index: 20;
+    padding: 7px 13px;
+    background: rgba(20,24,34,.55);
+    border: 1px solid rgba(255,240,220,.18);
+    color: #b9ae9c;
+    font: 700 10px/1 'Space Mono', monospace;
+    letter-spacing: .14em; text-decoration: none;
+    cursor: pointer;
+  }
+  .home-btn { left: 18px; }
+  .snd { right: 18px; }
+  .home-btn:hover, .snd:hover { color: #fff3e0; }
+  .hint {
+    position: fixed; left: 0; right: 0; bottom: 20px; z-index: 20;
+    text-align: center;
+    font-size: 12px; letter-spacing: .02em; color: rgba(220,206,186,.55);
+    pointer-events: none;
+  }
+  body.preview .home-btn, body.preview .snd, body.preview .hint { display: none; }
+</style>
+</head>
+<body class="grain">
+<canvas id="cv"></canvas>
+<a class="home-btn" href="../index.html">← INDEX</a>
+<button class="snd" id="snd">SOUND ON</button>
+<div class="hint" id="hint"></div>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const DPR = Math.min(window.devicePixelRatio || 1, 2);
+const PREVIEW = new URLSearchParams(location.search).has('preview');
+if (PREVIEW) document.body.classList.add('preview');
+let W = 0, H = 0, L = null;
+
+const TYPES = ['red', 'veg', 'pizza', 'sweet'];
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => t * t * (3 - 2 * t);
+
+/* ---------- images (made in Figma) ---------- */
+const IMG = {};
+function loadImages() {
+  const names = ['steamer'];
+  TYPES.forEach(t => names.push(`whole_${t}`, `whole_${t}_cold`, `half_${t}_L`, `half_${t}_R`, `half_${t}_L_cold`, `half_${t}_R_cold`));
+  return Promise.all(names.map(n => new Promise(res => {
+    const im = new Image();
+    im.onload = () => { IMG[n] = im; res(); };
+    im.onerror = res;
+    im.src = `img/${n}.webp`;
+  })));
+}
+
+/* soft puff textures for steam and breath */
+function makePuff(rgb, seed) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d');
+  let s = seed;
+  const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  for (let i = 0; i < 9; i++) {
+    const px = 64 + (r() - .5) * 44, py = 64 + (r() - .5) * 44, pr = 22 + r() * 30;
+    const g = x.createRadialGradient(px, py, 0, px, py, pr);
+    g.addColorStop(0, `rgba(${rgb},${.16 + r() * .12})`); g.addColorStop(1, `rgba(${rgb},0)`);
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  }
+  return c;
+}
+const PUFF = [11, 47, 83].map(sd => makePuff('255,250,242', sd));
+const BREATH = [19, 61].map(sd => makePuff('214,230,255', sd));
+
+/* ---------- sound (WebAudio synthesis only) ---------- */
+const sound = (() => {
+  let ac, master, noise, hum, hiss, blowG, on = true;
+  function loopNoise(type, freq, q, vol) {
+    const s = ac.createBufferSource(); s.buffer = noise; s.loop = true;
+    const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = ac.createGain(); g.gain.value = vol;
+    s.connect(f); f.connect(g); g.connect(master); s.start();
+    return g;
+  }
+  function init() {
+    if (ac) return;
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    master = ac.createGain(); master.gain.value = .8; master.connect(ac.destination);
+    noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    hum = loopNoise('lowpass', 220, .7, .05);
+    hiss = loopNoise('bandpass', 3200, .6, 0);
+    blowG = loopNoise('lowpass', 900, .5, 0);
+  }
+  function burst(t, dur, freq, q, vol, type = 'bandpass') {
+    const s = ac.createBufferSource(); s.buffer = noise;
+    const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01);
+    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(master);
+    s.start(t, Math.random()); s.stop(t + dur + .02);
+    return f;
+  }
+  function tone(t, f0, f1, dur, vol, type = 'sine') {
+    const o = ac.createOscillator(); o.type = type;
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + .02);
+  }
+  const ok = () => ac && on;
+  return {
+    kick() { init(); if (ac.state !== 'running') ac.resume(); },
+    live: () => !!ac && ac.state === 'running',
+    toggle() { on = !on; master.gain.setTargetAtTime(on ? .8 : 0, ac.currentTime, .05); return on; },
+    level(steam, blow) {
+      if (!ac) return; const t = ac.currentTime;
+      hiss.gain.setTargetAtTime(.012 + steam * .09, t, .15);
+      blowG.gain.setTargetAtTime(blow ? .22 : 0, t, blow ? .06 : .12);
+    },
+    door() { if (!ok()) return; const t = ac.currentTime; tone(t, 210, 120, .14, .18, 'triangle'); burst(t, .05, 2600, 2, .12); burst(t + .05, .9, 2400, .5, .16); },
+    shut() { if (!ok()) return; const t = ac.currentTime; tone(t, 160, 90, .12, .2, 'triangle'); burst(t, .04, 1800, 2, .1); },
+    take() { if (!ok()) return; const t = ac.currentTime; for (let i = 0; i < 7; i++) burst(t + i * .03 + Math.random() * .02, .03, 3000 + Math.random() * 3000, 1.4, .07); },
+    tear() {
+      if (!ok()) return; const t = ac.currentTime;
+      const f = burst(t, .35, 600, 2.5, .2); f.frequency.exponentialRampToValueAtTime(1800, t + .3);
+      burst(t + .1, 1.4, 3400, .5, .2);
+    },
+    pop() { if (!ok()) return; const t = ac.currentTime; tone(t, 520, 300, .08, .08); },
+    set() { if (!ok()) return; const t = ac.currentTime; tone(t, 180, 110, .1, .12, 'triangle'); burst(t, .05, 1200, 1, .06, 'lowpass'); },
+  };
+})();
+$('snd').onclick = e => {
+  e.stopPropagation(); sound.kick();
+  $('snd').textContent = sound.toggle() ? 'SOUND ON' : 'SOUND OFF';
+};
+
+/* ---------- layout ---------- */
+const ST_AR = 717 / 919;
+const GLASS = { x0: .09, x1: .92, y0: .18, y1: .835 };
+const SHELF_Y = [.372, .552, .732];
+const COL_X = [.194, .401, .609, .816];
+const WHOLE_AR = 370 / 412;
+
+function layout() {
+  W = innerWidth; H = innerHeight;
+  cv.width = Math.ceil(W * DPR); cv.height = Math.ceil(H * DPR);
+  let s = Math.min(W / 1440, H / 900);
+  let counter = H * .8, sh = 640 * s, scx = W / 2 - 170 * s;
+  let bun = { x: W / 2 + 240 * s, y: counter + 70 * s, w: 250 * s };
+  let stack = { x: W / 2 + 480 * s, y: counter + 46 * s, w: 92 * s };
+  if (PREVIEW) {
+    const p = Math.min(W / 320, H / 200);
+    s = p * .32; counter = H * .86; sh = H * .82; scx = W * .3;
+    bun = { x: W * .74, y: H * .9, w: 84 * p };
+    stack = { x: -999, y: -999, w: 0 };
+  }
+  const sw = sh * ST_AR, sx = scx - sw / 2, sy = counter + 14 * s - sh;
+  const glass = {
+    x: sx + sw * GLASS.x0, y: sy + sh * GLASS.y0,
+    w: sw * (GLASS.x1 - GLASS.x0), h: sh * (GLASS.y1 - GLASS.y0),
+  };
+  const slots = [];
+  SHELF_Y.forEach(fy => COL_X.forEach(fx => slots.push({ x: sx + sw * fx, y: sy + sh * fy, w: sw * .19 })));
+  L = { s, sx, sy, sw, sh, glass, counter, bun, stack, slots };
+  fogC.width = Math.ceil(glass.w); fogC.height = Math.ceil(glass.h);
+  fx.fillStyle = 'rgb(236,238,240)'; fx.fillRect(0, 0, fogC.width, fogC.height);
+}
+const fogC = document.createElement('canvas'), fx = fogC.getContext('2d');
+
+/* ---------- state ---------- */
+let tray = [], held = null, flying = null, stack = [], steam = [], drops = [];
+let door = 0, doorOpenT = 0, fogBoost = 0, wind = 0, blowing = false;
+let refillT = 0, refillIdx = 0, clock = 0, ventT = 0;
+const ptr = { x: -999, y: -999, lx: -999, ly: -999, down: false, dx0: 0, dy0: 0, moved: false, onBun: false, downT: 0 };
+
+function fillTray(animated) {
+  tray = Array.from({ length: 12 }, () => ({ type: (Math.random() * TYPES.length) | 0, present: !animated, pop: animated ? 0 : 1 }));
+}
+function makeHeld(type) {
+  return { type, heat: 1, split: 0, splitTarget: 0, age: 0, cold: 0 };
+}
+
+function takeBun(i) {
+  if (flying || !tray[i].present) return;
+  if (held) toStack(held);
+  const sl = L.slots[i];
+  tray[i].present = false;
+  flying = { type: tray[i].type, from: { x: sl.x, y: sl.y, w: sl.w }, t: 0 };
+  doorOpenT = 1.1;
+  sound.door();
+  for (let k = 0; k < 30; k++) emit(sl.x + rand(-.5, .5) * sl.w, sl.y - rand(0, .6) * sl.w, 1.2, 1.2);
+}
+function toStack(b) {
+  stack.push({ type: b.type, heat: b.heat, split: b.split, ox: rand(-.12, .12), rot: rand(-.12, .12) });
+  if (stack.length > 6) stack.shift();
+  sound.set();
+}
+function splitBun() {
+  if (!held || held.splitTarget) return;
+  held.splitTarget = 1;
+  sound.tear();
+  const b = L.bun, h = b.w * WHOLE_AR;
+  for (let k = 0; k < 40; k++) emit(b.x + rand(-.12, .12) * b.w, b.y - h * rand(.3, .8), 1.4, 1.3 + held.heat * .5);
+}
+
+/* steam: soft puffs; breath: cool streaks toward the bun */
+function emit(x, y, power, big, breath) {
+  if (steam.length > 320) return null;
+  const p = {
+    x, y, vx: rand(-10, 10) * L.s, vy: -rand(22, 40) * power * L.s,
+    sz: rand(26, 44) * big * L.s, life: 0, max: rand(2.2, 3.6), rot: rand(0, 6.28), vr: rand(-.4, .4),
+    seed: rand(0, 6.28), a: rand(.16, .34), tex: (Math.random() * 3) | 0, breath: !!breath,
+  };
+  if (breath) { p.vx = breath * rand(220, 300) * L.s; p.vy = rand(-14, 6) * L.s; p.max = rand(.55, .8); p.sz *= .6; p.a *= 2.2; p.tex %= 2; }
+  steam.push(p);
+  return p;
+}
+function stepSteam(dt) {
+  for (let i = steam.length - 1; i >= 0; i--) {
+    const p = steam[i];
+    p.life += dt;
+    if (p.life > p.max) { steam.splice(i, 1); continue; }
+    if (p.breath) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - 1.6 * dt; p.sz += 50 * L.s * dt; continue; }
+    const sway = Math.sin(clock * 1.4 + p.seed) * 10 * L.s;
+    p.x += (p.vx + sway + wind * Math.min(1, p.life * 1.5)) * dt;
+    p.y += p.vy * dt;
+    p.vy *= 1 - .2 * dt;
+    p.sz += 22 * L.s * dt;
+    p.rot += p.vr * dt;
+  }
+}
+
+/* glass fog: wipe with the pointer, it fogs up again */
+function wipe(x0, y0, x1, y1, strength) {
+  const g = L.glass;
+  if (Math.max(x0, x1) < g.x - 40 || Math.min(x0, x1) > g.x + g.w + 40 || Math.max(y0, y1) < g.y - 40 || Math.min(y0, y1) > g.y + g.h + 40) return;
+  const r = 40 * L.s, n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (r * .3)));
+  fx.globalCompositeOperation = 'destination-out';
+  for (let i = 1; i <= n; i++) {
+    const x = lerp(x0, x1, i / n) - g.x, y = lerp(y0, y1, i / n) - g.y;
+    const gr = fx.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(0,0,0,${strength})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    fx.fillStyle = gr; fx.beginPath(); fx.arc(x, y, r, 0, 7); fx.fill();
+    if (Math.random() < .05 * strength && drops.length < 30) drops.push({ x: x + rand(-r, r) * .7, y: y + r * .5, v: rand(14, 30) * L.s, r: rand(1.5, 2.8) * L.s, life: 0 });
+  }
+  fx.globalCompositeOperation = 'source-over';
+}
+function stepFog(dt) {
+  fogBoost = Math.max(0, fogBoost - dt * .5);
+  fx.globalCompositeOperation = 'source-over';
+  fx.fillStyle = `rgba(236,238,240,${clamp((.2 + fogBoost) * dt, 0, 1)})`;
+  fx.fillRect(0, 0, fogC.width, fogC.height);
+  fx.globalCompositeOperation = 'destination-out';
+  fx.strokeStyle = 'rgba(0,0,0,.4)'; fx.lineCap = 'round';
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i];
+    const ny = d.y + d.v * dt;
+    d.x += rand(-.4, .4);
+    fx.lineWidth = d.r * 1.1; fx.beginPath(); fx.moveTo(d.x, d.y); fx.lineTo(d.x, ny); fx.stroke();
+    d.y = ny; d.life += dt;
+    if (d.y > fogC.height || d.life > 6) drops.splice(i, 1);
+  }
+  fx.globalCompositeOperation = 'source-over';
+}
+
+/* ---------- simulation ---------- */
+const bunH = () => L.bun.w * WHOLE_AR;
+function step(dt) {
+  clock += dt;
+  if (doorOpenT > 0) { doorOpenT -= dt; if (doorOpenT <= 0) { sound.shut(); fogBoost = 1.4; } }
+  door += ((doorOpenT > 0 ? 1 : 0) - door) * Math.min(1, dt * 9);
+
+  ventT += dt;
+  if (ventT > .35) {
+    ventT = 0;
+    emit(L.sx + L.sw * rand(.15, .85), L.sy + L.sh * .02, .7, .7);
+    if (door > .3) for (let k = 0; k < 3; k++) emit(L.glass.x + rand(0, L.glass.w), L.glass.y + L.glass.h * rand(0, .4), 1.1, 1);
+  }
+
+  if (flying) {
+    flying.t += dt / .65;
+    if (flying.t >= 1) { held = makeHeld(flying.type); flying = null; sound.take(); }
+  }
+
+  const b = L.bun, h = bunH();
+  if (ptr.down && ptr.onBun) ptr.downT += dt;
+  blowing = !!held && ptr.down && ptr.onBun && ptr.downT > .22 && (held.splitTarget || Math.abs(ptr.x - ptr.dx0) < b.w * .12);
+  const dir = ptr.x < b.x ? 1 : -1;
+  wind += ((blowing ? dir * 160 * L.s : 0) - wind) * Math.min(1, dt * 3);
+
+  if (held) {
+    held.age += dt;
+    held.split += (held.splitTarget - held.split) * Math.min(1, dt * 7);
+    const k = (held.split > .5 ? 1 / 16 : 1 / 30) + (blowing ? 1 / 4 : 0);
+    held.heat -= held.heat * k * dt;
+    const rate = (held.split > .5 ? 9 : 3) * Math.pow(held.heat, 1.3);
+    const n = rate * dt + (Math.random() < (rate * dt) % 1 ? 1 : 0) | 0;
+    for (let i = 0; i < n; i++) {
+      let x;
+      if (held.split > .5) x = b.x + (Math.random() < .5 ? -1 : 1) * (b.w * .03 + held.split * b.w * .17) * rand(.5, 1.5);
+      else x = b.x + rand(-.3, .3) * b.w;
+      const q = emit(x, b.y - h * rand(.35, .85), .8 + held.heat * .6, .7 + held.heat * .8 + held.split * .3);
+      if (q) q.vx *= 1.8;
+    }
+    if (blowing && Math.random() < dt * 28) emit(b.x - dir * b.w * rand(.7, .95), b.y - h * rand(.3, .75), 1, 1.2, dir);
+    if (held.heat < .06) {
+      held.cold += dt;
+      if (held.cold > 2.4) { toStack(held); held = null; }
+    }
+  }
+  stack.forEach((c, i) => {
+    c.heat -= c.heat * dt / 30;
+    if (Math.random() < dt * 1.2 * c.heat) { const p = stackPos(i); emit(p.x, p.y - L.stack.w * .6, .6, .5); }
+  });
+
+  if (refillIdx > 0 || (!PREVIEW && !flying && tray.every(t => !t.present))) {
+    refillT += dt;
+    while (refillIdx < 12 && refillT > 3.5 + refillIdx * .22) {
+      const t = tray[refillIdx];
+      t.present = true; t.pop = 0; t.type = (Math.random() * TYPES.length) | 0;
+      refillIdx++; sound.pop();
+    }
+    if (refillIdx >= 12) { refillIdx = 0; refillT = 0; }
+  }
+  tray.forEach(t => { if (t.present) t.pop = Math.min(1, t.pop + dt * 5); });
+
+  stepSteam(dt);
+  stepFog(dt);
+  sound.level(held ? held.heat * (.4 + held.split * .6) + door * .5 : door * .5, blowing);
+}
+function stackPos(i) {
+  const c = stack[i], w = L.stack.w;
+  return { x: L.stack.x + ((i % 3) - 1) * w * .95 + c.ox * w, y: L.stack.y - Math.floor(i / 3) * w * .62 };
+}
+
+/* ---------- drawing ---------- */
+function layer(name, x, y, w, h, hv, a) {
+  const hot = IMG[name], cold = IMG[name + '_cold'];
+  if (cold && hv < .99) { ctx.globalAlpha = a; ctx.drawImage(cold, x, y, w, h); }
+  if (hot && hv > .01) { ctx.globalAlpha = a * (hv < .99 ? hv : 1); ctx.drawImage(hot, x, y, w, h); }
+  ctx.globalAlpha = 1;
+}
+function shadow(w, a) {
+  ctx.save(); ctx.scale(1, .16);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, w * .56);
+  g.addColorStop(0, `rgba(6,4,3,${.5 * a})`); g.addColorStop(1, 'rgba(6,4,3,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, w * .56, 0, 7); ctx.fill();
+  ctx.restore();
+}
+/* x, yb = bottom centre of the bun */
+function drawBun(x, yb, w, ti, heat, split, rot, alpha = 1) {
+  const t = TYPES[ti], h = w * WHOLE_AR * (1 - (1 - heat) * .05);
+  const hv = ease(clamp(heat * 1.15, 0, 1));
+  ctx.save(); ctx.translate(x, yb); ctx.rotate(rot || 0);
+  shadow(w * (1 + split * .35), alpha);
+  const wa = 1 - clamp(split * 3, 0, 1);
+  if (wa > 0) layer(`whole_${t}`, -w / 2, -h, w, h, hv, alpha * wa);
+  const lim = IMG[`half_${t}_L`], rim = IMG[`half_${t}_R`];
+  if (split > .01 && lim && rim) {
+    const k = w * 1.1 / (lim.width + rim.width), d = split * w * .17, ha = alpha * clamp(split * 3, 0, 1);
+    const lw = lim.width * k, rw = rim.width * k, lh = lim.height * k * h / (w * WHOLE_AR), rh = rim.height * k * h / (w * WHOLE_AR);
+    const mid = -(lw + rw) / 2 + lw;
+    if (t === 'pizza' && split < .995) {
+      const a = clamp((1 - split) * 6, 0, 1) * ha;
+      ctx.strokeStyle = `rgba(248,230,178,${a})`; ctx.lineCap = 'round';
+      [.36, .5, .63].forEach((fy, i) => {
+        const y = -lh * fy;
+        ctx.lineWidth = w * (.014 - i * .003) * (1.2 - split);
+        ctx.beginPath(); ctx.moveTo(mid - d - w * .02, y); ctx.quadraticCurveTo(mid, y + d * .5, mid + d + w * .02, y); ctx.stroke();
+      });
+    }
+    ctx.save(); ctx.translate(mid - d, 0); ctx.rotate(-split * .1); layer(`half_${t}_L`, -lw, -lh, lw, lh, hv, ha); ctx.restore();
+    ctx.save(); ctx.translate(mid + d, 0); ctx.rotate(split * .1); layer(`half_${t}_R`, 0, -rh, rw, rh, hv, ha); ctx.restore();
+  }
+  ctx.restore();
+}
+
+const BOKEH = Array.from({ length: 12 }, (_, i) => ({ x: (i * 0.137 + .05) % 1, y: .1 + ((i * .37) % 1) * .4, r: 10 + (i * 7) % 22, h: i % 3 }));
+function drawBackground() {
+  const c = L.counter, scx = L.sx + L.sw / 2, scy = L.sy + L.sh * .5;
+  const g = ctx.createLinearGradient(0, 0, 0, c);
+  g.addColorStop(0, '#0e121b'); g.addColorStop(1, '#1d212b');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, c);
+  BOKEH.forEach(b => {
+    const col = ['255,200,130', '255,230,190', '150,180,255'][b.h];
+    const gr = ctx.createRadialGradient(b.x * W, b.y * c, 0, b.x * W, b.y * c, b.r * L.s * 2.4);
+    gr.addColorStop(0, `rgba(${col},${.07 + .03 * Math.sin(clock * .4 + b.r)})`); gr.addColorStop(1, `rgba(${col},0)`);
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, W, c);
+  });
+  const wg = ctx.createRadialGradient(scx, scy, 0, scx, scy, L.sw * 1.25);
+  wg.addColorStop(0, `rgba(255,178,96,${.2 + door * .08})`); wg.addColorStop(1, 'rgba(255,178,96,0)');
+  ctx.fillStyle = wg; ctx.fillRect(0, 0, W, c);
+
+  const cg = ctx.createLinearGradient(0, c, 0, H);
+  cg.addColorStop(0, '#302825'); cg.addColorStop(1, '#14100e');
+  ctx.fillStyle = cg; ctx.fillRect(0, c, W, H - c);
+  if (IMG.steamer) {
+    const by = L.sy + L.sh;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, c, W, H - c); ctx.clip();
+    ctx.translate(0, by * 2); ctx.scale(1, -1); ctx.globalAlpha = .13;
+    ctx.drawImage(IMG.steamer, L.sx, L.sy, L.sw, L.sh);
+    ctx.restore();
+    const fg = ctx.createLinearGradient(0, c, 0, c + L.sh * .3);
+    fg.addColorStop(0, 'rgba(36,30,27,0)'); fg.addColorStop(1, 'rgba(26,21,19,1)');
+    ctx.fillStyle = fg; ctx.fillRect(0, c, W, L.sh * .3 + 2);
+  }
+  ctx.fillStyle = 'rgba(255,225,190,.14)'; ctx.fillRect(0, c, W, 1.5);
+  const sp = ctx.createRadialGradient(scx, c, 0, scx, c, L.sw * .9);
+  sp.addColorStop(0, 'rgba(255,170,90,.14)'); sp.addColorStop(1, 'rgba(255,170,90,0)');
+  ctx.fillStyle = sp; ctx.fillRect(0, c, W, H - c);
+  const heat = held ? held.heat : 0, b = L.bun;
+  const pg = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.w * 1.4);
+  pg.addColorStop(0, `rgba(255,160,80,${heat * .26})`); pg.addColorStop(1, 'rgba(255,160,80,0)');
+  ctx.fillStyle = pg; ctx.fillRect(0, c, W, H - c);
+}
+
+function drawSteamer() {
+  const { sx, sy, sw, sh, glass: g } = L;
+  ctx.save(); ctx.translate(sx + sw / 2, sy + sh); shadow(sw * 1.25, 1); ctx.restore();
+  if (IMG.steamer) ctx.drawImage(IMG.steamer, sx, sy, sw, sh);
+  ctx.save(); ctx.beginPath(); ctx.rect(g.x, g.y, g.w, g.h); ctx.clip();
+  tray.forEach((t, i) => {
+    if (!t.present) return;
+    const sl = L.slots[i], e = 1 + 2.2 * Math.pow(t.pop - 1, 3) + 1.2 * Math.pow(t.pop - 1, 2);
+    drawBun(sl.x, sl.y, sl.w * e, t.type, 1, 0, 0);
+  });
+  ctx.globalAlpha = (PREVIEW ? .5 : .74) * (1 - door * .85);
+  ctx.drawImage(fogC, g.x, g.y, g.w, g.h);
+  ctx.globalAlpha = 1;
+  if (door < .2) drops.forEach(d => {
+    ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.beginPath(); ctx.ellipse(g.x + d.x, g.y + d.y, d.r, d.r * 1.3, 0, 0, 7); ctx.fill();
+  });
+  if (door > .01) { ctx.fillStyle = `rgba(255,214,150,${door * .12})`; ctx.fillRect(g.x, g.y, g.w, g.h); }
+  ctx.restore();
+}
+
+function drawSteam() {
+  steam.forEach(p => {
+    const k = p.life / p.max;
+    const a = p.a * Math.min(1, p.life / (p.breath ? .08 : .6)) * Math.pow(1 - k, 1.5);
+    const tex = p.breath ? BREATH[p.tex] : PUFF[p.tex];
+    const rx = p.breath ? p.sz * 2.2 : p.sz, ry = p.breath ? p.sz * .7 : p.sz * 1.15;
+    ctx.save(); ctx.translate(p.x, p.y); if (!p.breath) ctx.rotate(p.rot);
+    ctx.globalAlpha = a; ctx.drawImage(tex, -rx, -ry, rx * 2, ry * 2);
+    ctx.restore();
+  });
+  ctx.globalAlpha = 1;
+}
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawBackground();
+  drawSteamer();
+  stack.forEach((c, i) => { const p = stackPos(i); drawBun(p.x, p.y, L.stack.w, c.type, c.heat, c.split, c.rot); });
+  const b = L.bun;
+  if (held) drawBun(b.x, b.y, b.w, held.type, held.heat, held.split, 0);
+  else if (!flying && !PREVIEW) {
+    ctx.strokeStyle = 'rgba(255,230,200,.1)'; ctx.setLineDash([4 * L.s, 7 * L.s]); ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(b.x, b.y, b.w * .56, b.w * .09, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (flying) {
+    const t = 1 - Math.pow(1 - Math.min(1, flying.t), 3), f = flying.from;
+    drawBun(lerp(f.x, b.x, t), lerp(f.y, b.y, t) - Math.sin(t * Math.PI) * 110 * L.s, lerp(f.w, b.w, t), flying.type, 1, 0, 0);
+  }
+  drawSteam();
+}
+
+/* ---------- input ---------- */
+function pos(e) { return { x: e.clientX, y: e.clientY }; }
+function inBun(x, y) {
+  if (!held) return false; const b = L.bun, h = bunH();
+  return ((x - b.x) / (b.w * (.55 + held.split * .25))) ** 2 + ((y - (b.y - h * .5)) / (h * .62)) ** 2 < 1;
+}
+function slotAt(x, y) {
+  const g = L.glass;
+  if (x < g.x || x > g.x + g.w || y < g.y || y > g.y + g.h) return -1;
+  return tray.findIndex((t, i) => { const s = L.slots[i]; return t.present && Math.abs(x - s.x) < s.w * .55 && y < s.y + s.w * .05 && y > s.y - s.w * .95; });
+}
+cv.addEventListener('pointerdown', e => {
+  sound.kick();
+  const p = pos(e);
+  Object.assign(ptr, { x: p.x, y: p.y, lx: p.x, ly: p.y, down: true, dx0: p.x, dy0: p.y, moved: false, downT: 0, onBun: inBun(p.x, p.y) });
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointermove', e => {
+  const p = pos(e);
+  if (ptr.lx < -900) { ptr.lx = p.x; ptr.ly = p.y; }
+  ptr.x = p.x; ptr.y = p.y;
+  if (!PREVIEW && door < .3) wipe(ptr.lx, ptr.ly, p.x, p.y, ptr.down ? .85 : .3);
+  ptr.lx = p.x; ptr.ly = p.y;
+  if (ptr.down && Math.hypot(p.x - ptr.dx0, p.y - ptr.dy0) > 7) ptr.moved = true;
+  if (ptr.down && ptr.onBun && held && !held.splitTarget && Math.abs(p.x - ptr.dx0) > L.bun.w * .25) splitBun();
+  cv.style.cursor = ptr.down && ptr.onBun ? 'grabbing' : inBun(p.x, p.y) ? 'grab' : slotAt(p.x, p.y) >= 0 ? 'pointer' : 'default';
+});
+cv.addEventListener('pointerup', e => {
+  const p = pos(e);
+  if (ptr.down && !ptr.moved && !ptr.onBun) { const i = slotAt(p.x, p.y); if (i >= 0) takeBun(i); }
+  ptr.down = false; ptr.onBun = false;
+});
+cv.addEventListener('pointercancel', () => { ptr.down = false; ptr.onBun = false; });
+
+let hintText = '';
+function updateHint() {
+  let h = '유리를 닦고, 호빵을 눌러 꺼내요';
+  if (held && held.cold > 0) h = '다 식었어요. 하나 더 꺼내요';
+  else if (held && !held.splitTarget) h = '옆으로 끌면 갈라져요 · 꾹 누르면 후 불어요';
+  else if (held) h = '꾹 누르면 후 불어요';
+  if (h !== hintText) { hintText = h; $('hint').textContent = h; }
+}
+
+/* ---------- boot ---------- */
+let last = 0;
+function frame(now) {
+  const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
+  if (!PREVIEW) { step(dt); updateHint(); }
+  draw();
+  requestAnimationFrame(frame);
+}
+async function boot() {
+  layout();
+  fillTray(false);
+  await Promise.all([
+    loadImages(),
+    document.fonts.load("500 12px 'Noto Sans KR'", '호빵').catch(() => {}),
+    document.fonts.load("700 10px 'Space Mono'", 'INDEX').catch(() => {}),
+  ]);
+  if (PREVIEW) {
+    held = makeHeld(0); held.split = held.splitTarget = 1;
+    const g = L.glass;
+    wipe(g.x, g.y + g.h * .25, g.x + g.w, g.y + g.h * .55, 1);
+    wipe(g.x, g.y + g.h * .35, g.x + g.w, g.y + g.h * .62, 1);
+    for (let i = 0; i < 200; i++) step(1 / 60);
+  } else {
+    sound.kick(); setTimeout(() => sound.kick(), 400);
+  }
+  requestAnimationFrame(frame);
+}
+addEventListener('resize', layout);
+boot();
+</script>
+</body>
+</html>
