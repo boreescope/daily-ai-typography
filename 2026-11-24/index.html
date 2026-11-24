@@ -195,7 +195,7 @@ function silhouette(g) {
   gc.drawImage(tmp, x0, y0, bw, bh, (MS - bw * k) / 2, (MS - bh * k) / 2, bw * k, bh * k);
   const a = gc.getImageData(0, 0, MS, MS).data, m = new Float32Array(MS * MS);
   for (let i = 0; i < m.length; i++) m[i] = a[i * 4 + 3] > 40 ? 1 : 0;
-  return (SIL[g] = { m, soft: boxBlur(m, 5), tight: boxBlur(m, 2), aspect: bw / bh });
+  return (SIL[g] = { m, soft: boxBlur(m, 5), veil: boxBlur(m, 10), tight: boxBlur(m, 2), aspect: bw / bh });
 }
 
 /* ---------- tileable noise texture, made once ---------- */
@@ -252,7 +252,9 @@ function hintShape(g) {
   const sil = silhouette(g);
   if (!sil) return cumulusShape();
   const size = 2.6, cx = 0, cy = size * .45;
-  return { comps: [{ t: 's', sil, w: 'soft', cx, cy, size, g: 1.25 }, ...interiorPuffs(sil, cx, cy, size, 18, .09, .35)], base: null };
+  const comps = [{ t: 's', sil, w: 'veil', cx, cy, size, g: 1.05 }, ...interiorPuffs(sil, cx, cy, size, 20, .1, .3)];
+  for (let k = 0; k < 7; k++) comps.push({ t: 'p', x: rand(-.9, .9), y: cy + rand(-.8, .6), r: rand(.25, .4), g: rand(.25, .45) });
+  return { comps, base: null };
 }
 function targetShape(sil, cx, cy, size) {
   return { comps: [{ t: 's', sil, w: 'tight', cx, cy, size, g: 1.15 }, ...interiorPuffs(sil, cx, cy, size, 13, .065, .3)], base: null };
@@ -307,7 +309,7 @@ function makeField(shape, G) {
     }
   }
   if (shape.base !== null) for (let j = 0; j < h; j++) {
-    const f = smooth((by1 - (j + .5) / R - shape.base) / .14);
+    const f = smooth((by1 - (j + .5) / R - shape.base + .03) / .2);
     if (f < 1) for (let i = 0; i < w; i++) D[j * w + i] *= f;
   }
   return D;
@@ -323,12 +325,12 @@ function paint(D, G, nox, noy, img) {
     const uy = by1 - (j + .5) / R, rel = j / h, ty = ((-uy * 64 + noy) | 0) & 255, ty2 = ((-uy * 150 + noy * 3) | 0) & 255;
     for (let i = 0; i < w; i++) {
       const k = j * w + i, o = k * 4, d = D[k];
-      if (d < .1) { P[o + 3] = 0; continue; }
+      if (d < .06) { P[o + 3] = 0; continue; }
       const ux = bx0 + (i + .5) / R;
       const n = NOISE[ty * NT + (((ux * 64 + nox) | 0) & 255)];
       const n2 = NOISE[ty2 * NT + (((ux * 150 + nox * 3) | 0) & 255)];
-      const dd = d + (n - .5) * .62 * smooth(d * 2.2) + (n2 - .5) * .12;
-      const a = smooth((dd - .42) / .26);
+      const dd = d + (n - .5) * .95 * smooth(d * 1.5) + (n2 - .5) * .2;
+      const a = smooth((dd - .26) / .52);
       if (a <= 0) { P[o + 3] = 0; continue; }
       let occ = 0;
       for (let s = 0; s < 4; s++) {
@@ -364,7 +366,7 @@ function proj(x, y, z) {
 const HINTS = ['🐇', '🐋', '🐘', '🦕', '🐈', '🐕', '🐢', '🐌', '🕊️', '🐟', '❤️', 'face', '🍄', '⛵', '🐻', '🦆'];
 const distOf = c => Math.hypot(c.x, c.z, c.h);
 function newShape(c) {
-  c.hint = Math.random() < .4 ? HINTS[Math.random() * HINTS.length | 0] : null;
+  c.hint = Math.random() < .28 ? HINTS[Math.random() * HINTS.length | 0] : null;
   c.shape = c.hint ? hintShape(c.hint) : cumulusShape();
   c.s = rand(.3, .48) * (1 + distOf(c) * .035);
   c.morph = null; c.label = null; c.fd = null; c.bmp = null;
@@ -416,7 +418,7 @@ function toBitmap(c, D, G, R0, b) {
 /* ---------- sky, sun, meadow ---------- */
 const cv = $('cv'), ctx = cv.getContext('2d');
 const meadow = new Image(); meadow.src = 'meadow.webp';
-const MEADOW_HORIZON = 70, SUN_YAW = .55, SUN_EL = .95;
+const MEADOW_HORIZON = 82, SUN_YAW = .55, SUN_EL = .95;
 function resize() {
   dpr = Math.min(devicePixelRatio || 1, 2);
   W = innerWidth; H = innerHeight; F = H * .9;
@@ -446,11 +448,12 @@ function drawGround() {
   const hyMin = H / 2 + Math.tan(PMIN) * F;
   const k = Math.max(W / meadow.naturalWidth, (H - hyMin + 30) / (meadow.naturalHeight - MEADOW_HORIZON));
   const w = meadow.naturalWidth * k, h = meadow.naturalHeight * k;
-  const top = hy - MEADOW_HORIZON * k, hz = ctx.createLinearGradient(0, top - H * .12, 0, top + 12 * k);
-  hz.addColorStop(0, 'rgba(205,219,226,0)'); hz.addColorStop(1, 'rgba(205,219,226,1)');
-  ctx.fillStyle = hz; ctx.fillRect(0, top - H * .12, W, H * .12 + 12 * k);
+  const top = hy - MEADOW_HORIZON * k;
   let x = -((yaw * F) % w + w) % w;
   for (; x < W; x += w) ctx.drawImage(meadow, x, top, w + 1, h);
+  const y0 = hy - H * .06, y1 = hy + 110 * k, hz = ctx.createLinearGradient(0, y0, 0, y1);
+  hz.addColorStop(0, 'rgba(204,220,232,0)'); hz.addColorStop((hy - y0) / (y1 - y0), 'rgba(204,220,232,.78)'); hz.addColorStop(1, 'rgba(204,220,232,0)');
+  ctx.fillStyle = hz; ctx.fillRect(0, y0, W, y1 - y0);
 }
 
 function screenBox(c, b) {
