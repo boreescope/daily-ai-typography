@@ -543,7 +543,7 @@ function settleCloth(C) {
 /* ---------- scene ---------- */
 const sv = $('sv'), sx = sv.getContext('2d');
 let SW = 0, SH = 0;
-let kinds = [], pile = [], stack = [], active = null, cloth = null, drag = null, now = 0;
+let kinds = [], pile = [], stack = [], waiting = [], active = null, cloth = null, drag = null, now = 0;
 const FLOOR = () => H * .36;
 const PILE = () => ({ x: W * .2, y: H * .68 });
 const CENTER = () => ({ x: W * .6, y: H * .64 });
@@ -643,7 +643,16 @@ function drawShelf() {
   });
 }
 
+function drawWaiting() {
+  for (const g of waiting) {
+    gx.setTransform(1, 0, 0, 1, 0, 0); gx.clearRect(0, 0, gcv.width, gcv.height);
+    renderLayers(gx, g.kind, g.layers, [dpr, 0, 0, dpr, 0, 0], 0);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    shadowOn(ctx, 12, 4, .26); ctx.drawImage(gcv, 0, 0); ctx.restore();
+  }
+}
 function drawActive() {
+  drawWaiting();
   if (!active) return;
   const g = active, layers = drag && drag.preview ? drag.preview : g.layers;
   let T = [1, 0, 0, 1, 0, 0], drawn = layers;
@@ -698,7 +707,7 @@ function setStat(id, val, max) {
 function updateStats() {
   const neat = stack.length ? stack.reduce((a, b) => a + b.neat, 0) / stack.length * 100 : 0;
   setStat('sNeat', neat, 100);
-  setStat('sLeft', pile.length + (active || cloth ? 1 : 0), kinds.length || 23);
+  setStat('sLeft', pile.length + waiting.length + (active || cloth ? 1 : 0), kinds.length || 23);
   setStat('sMood', ST.mood, 100);
 }
 function mood(d) { ST.mood = clamp(ST.mood + d, 0, 100); updateStats(); }
@@ -820,13 +829,13 @@ function finish(g) {
     dx: lean + (1 - neat) * rand(-18, 18) + rand(-1.5, 1.5),
     r: (1 - neat) * rand(-.3, .3) + rand(-.02, .02),
   });
-  active = null;
+  active = waiting.length ? waiting.shift() : null;
   Snd.swish(.5); tick(3);
   setTimeout(() => {
     updateStats();
     mood(neat > .7 ? 6 : neat > .35 ? 2 : -4);
     say(pickLine(neat > .7 ? LINES.stackNeat : neat > .35 ? LINES.stackMid : stack.length > 1 ? LINES.stackBad : LINES.crooked), 2.8, true);
-    if (!pile.length) setTimeout(allDone, 3200);
+    if (!pile.length && !active && !waiting.length && !cloth) setTimeout(allDone, 3200);
   }, 950);
 }
 function allDone() {
@@ -840,6 +849,10 @@ function allDone() {
 cv.addEventListener('pointerdown', e => {
   const p = ptr(e);
   if (cloth) return;
+  if (idle() && !hitCloth(active, p)) {
+    const j = waiting.findIndex(g => hitCloth(g, p));
+    if (j >= 0) { const g = waiting.splice(j, 1)[0]; waiting.push(active); active = g; g.settle = now; Snd.swish(.4); }
+  }
   if (idle()) {
     const i = hitLayer(active, p);
     if (i >= 0 && active.sock && active.sock.stage === 'apart') {
@@ -862,7 +875,7 @@ cv.addEventListener('pointermove', e => {
     drag.res = res; drag.preview = res ? res.layers : null;
     return;
   }
-  cv.style.cursor = idle() && hitCloth(active, p) ? 'grab' : !active && !cloth && overPile(p) ? 'grab' : 'default';
+  cv.style.cursor = idle() && (hitCloth(active, p) || waiting.some(g => hitCloth(g, p))) ? 'grab' : !active && !cloth && overPile(p) ? 'grab' : 'default';
 });
 cv.addEventListener('dblclick', e => {
   const p = ptr(e);
@@ -884,6 +897,22 @@ const endDrag = () => {
 cv.addEventListener('pointerup', endDrag);
 cv.addEventListener('pointercancel', () => { drag = null; release(); });
 
+// line the pieces on the floor up side by side, right of the pile
+function layoutFloor() {
+  const gs = [...waiting, active], box = gs.map(g => {
+    let a = 1e9, b = -1e9;
+    for (const l of g.layers) for (const q of l.poly) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); }
+    return [a, b];
+  });
+  const x0 = gs.length > 1 ? W * .33 : CENTER().x - (box[0][1] - box[0][0]) / 2, sum = box.reduce((t, b) => t + b[1] - b[0], 0);
+  const gap = gs.length > 1 ? (W - 12 - x0 - sum) / (gs.length - 1 + .0001) : 0;
+  let x = x0;
+  gs.forEach((g, k) => {
+    const dx = x - box[k][0];
+    for (const l of g.layers) moveLayer(l, dx, 0);
+    g.cx += dx; x += box[k][1] - box[k][0] + Math.min(gap, 40);
+  });
+}
 // take a folded piece back off the shelf and spread it out again
 function shelfHit(e) {
   const r = sv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -899,10 +928,12 @@ sv.addEventListener('pointermove', e => { sv.style.cursor = shelfHit(e) >= 0 ? '
 sv.addEventListener('click', e => {
   const i = shelfHit(e);
   if (i < 0) return;
-  if (active || cloth) { say('지금 개는 것부터 마저 하자~', 2.4, true); return; }
-  const it = stack.splice(i, 1)[0], c = CENTER();
-  active = it.K.oneK ? makeSockPair(it.K, c.x, c.y) : newGarment(it.K, c.x, c.y);
-  active.born = now; active.hinted = true; active.settle = now;
+  if (cloth || (active && (active.flip || active.finishAt))) return;
+  if (waiting.length + (active ? 1 : 0) >= 3) { say('바닥이 꽉 찼어. 하나 먼저 개자~', 2.4, true); return; }
+  const c = CENTER(), it = stack.splice(i, 1)[0], g = it.K.oneK ? makeSockPair(it.K, W * 2, c.y) : newGarment(it.K, W * 2, c.y);
+  g.born = now; g.hinted = true; g.settle = now;
+  if (active) waiting.push(active);
+  active = g; layoutFloor();
   Snd.swish(.7); tick(1); updateStats();
   say(pickLine(['다시 개 보게?', '마음에 안 들었구나 ㅎㅎ', '그래, 다시 해 봐']), 2.6, true);
 });
