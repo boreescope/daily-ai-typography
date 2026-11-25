@@ -202,22 +202,23 @@ const gcv = document.createElement('canvas'), gx = gcv.getContext('2d');
 /* ---------- laundry ---------- */
 const KINDS = [
   { id: 'pillow', size: .32 }, { id: 'pillow', size: .32, hue: 190 },
-  { id: 'socks', size: .26, goal: .55 }, { id: 'socks', size: .26, goal: .55 },
+  { id: 'socks', size: .26, one: 'socks', cuff: 'right' }, { id: 'socks', size: .26, one: 'socks', cuff: 'right' },
   { id: 'pants', size: .44 }, { id: 'jeans', size: .52 }, { id: 'pajama', size: .5 },
   { id: 'towel', size: .46 }, { id: 'towel', size: .46, hue: 150 }, { id: 'bath', size: .5 },
   { id: 'shirt', size: .6 }, { id: 'tshirt', size: .48 },
   { id: 'kids', size: .38 }, { id: 'kids', size: .38, hue: 150 },
   { id: 'hoodie', size: .56 }, { id: 'stripe', size: .58 }, { id: 'dress', size: .52 },
   { id: 'pillow', size: .32, hue: 80 }, { id: 'towel', size: .46, hue: 250 }, { id: 'kids', size: .38, hue: 310 },
-  { id: 'longsocks', size: .3, goal: .55 }, { id: 'sportsocks', size: .24, goal: .55 }, { id: 'babysocks', size: .17, goal: .6 },
-  { id: 'hanky', size: .26 }, { id: 'hanky', size: .26, hue: 300 }, { id: 'sportsocks', size: .24, goal: .55, hue: 200 },
+  { id: 'longsocks', size: .3, one: 'longsocks1', cuff: 'top' }, { id: 'sportsocks', size: .24, one: 'sportsocks1', cuff: 'top' }, { id: 'babysocks', size: .17, one: 'babysocks1', cuff: 'top' },
+  { id: 'hanky', size: .26 }, { id: 'hanky', size: .26, hue: 300 }, { id: 'sportsocks', size: .24, one: 'sportsocks1', cuff: 'top', hue: 200 },
   { id: 'pajama', size: .5, hue: 110 }, { id: 'dress', size: .52, hue: 160 }, { id: 'tshirt', size: .48, hue: 180 },
 ];
 const floorImg = new Image(); floorImg.src = 'room.webp';
 const imgCache = {};
 const loadImg = id => imgCache[id] || (imgCache[id] = new Promise(res => { const i = new Image(); i.onload = () => res(i); i.src = id + '.webp'; }));
 
-function loadKind(k) {
+const loadKind = k => loadKind0(k).then(() => k.one && loadKind0(k.oneK = { id: k.one, hue: k.hue, cuff: k.cuff }));
+function loadKind0(k) {
   return loadImg(k.id).then(src => {
     {
       const w = src.width, h = src.height;
@@ -518,7 +519,7 @@ function settleCloth(C) {
     const t = ease((now - C.flat.t0) / .6);
     C.pts.forEach((p, i) => { const a = C.flat.from[i], b = C.flat.to[i]; p.x = lerp(a[0], b[0], t); p.y = lerp(a[1], b[1], t); p.z = a[2] * (1 - t); });
     if (t >= 1) {
-      active = C.flat.g; active.born = now; active.hinted = false;
+      active = C.K.oneK ? makeSockPair(C.K, C.flat.g.cx, C.flat.g.cy) : C.flat.g; active.born = now; active.hinted = false;
       cloth = null; Snd.swish(.4);
     }
     return;
@@ -708,14 +709,50 @@ function tick(m) {
 
 /* ---------- interaction ---------- */
 const ptr = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-function hitCloth(g, p) {
+function hitLayer(g, p) {
   for (let i = g.layers.length - 1; i >= 0; i--) {
     const l = g.layers[i];
     if (!inPoly(p, l.poly)) continue;
     const t = apply(inv(l.M), p), u = t[0] | 0, v = t[1] | 0, K = g.kind;
-    if (u >= 0 && v >= 0 && u < K.w && v < K.h && K.alpha[v * K.w + u] > 60) return true;
+    if (u >= 0 && v >= 0 && u < K.w && v < K.h && K.alpha[v * K.w + u] > 60) return i;
   }
-  return false;
+  return -1;
+}
+const hitCloth = (g, p) => hitLayer(g, p) >= 0;
+
+/* ---------- socks: two loose socks, stack them, turn the cuff over ---------- */
+const rectOf = (K, M) => [[0, 0], [K.w, 0], [K.w, K.h], [0, K.h]].map(q => apply(M, q));
+function makeSockPair(K, cx, cy) {
+  const S = K.oneK, s = garmentScale(K), side = S.h > S.w, d = (side ? S.w : S.h) * s * .62 + 8, layers = [];
+  if (side) cx = clamp(cx, d + S.w * s, W - d - S.w * s);
+  else cy = clamp(cy, FLOOR() + d + S.h * s / 2, H - d - S.h * s / 2);
+  for (const k of [-1, 1]) {
+    const r = rand(-.14, .14), c = Math.cos(r), sn = Math.sin(r);
+    const M = mul([c * s, sn * s, -sn * s, c * s, cx + (side ? k * d : 0), cy + (side ? 0 : k * d)], [1, 0, 0, 1, -S.w / 2, -S.h / 2]);
+    layers.push({ poly: rectOf(S, M), M, back: false, creases: [] });
+  }
+  const g = { kind: S, pairK: K, layers, folds: 0, devs: [], cx, cy, sock: { stage: 'apart' } };
+  g.area0 = footprint(g, layers.slice(0, 1)).count;
+  return g;
+}
+function moveLayer(l, dx, dy) {
+  l.M = mul([1, 0, 0, 1, dx, dy], l.M); l.poly = l.poly.map(q => [q[0] + dx, q[1] + dy]);
+}
+function snapSock(g) {
+  const S = g.kind, [B, A] = g.layers, mid = [S.w / 2, S.h / 2];
+  const a = apply(A.M, mid), b = apply(B.M, mid), reach = Math.min(S.w, S.h) * Math.hypot(A.M[0], A.M[1]) * .75;
+  if (Math.hypot(a[0] - b[0], a[1] - b[1]) > reach) return;
+  A.M = mul([1, 0, 0, 1, 3, -3], B.M); A.poly = rectOf(S, A.M);
+  g.sock.stage = 'stacked'; g.born = now; g.hinted = true;
+  Snd.swish(.6); tick(1);
+  say('잘 포갰네. 이제 목 부분을 뒤집어서 감싸 봐', 3.2, true);
+}
+// the fold has to start at the cuff (the open end of the sock)
+function cuffOK(g, P) {
+  const S = g.kind, i = hitLayer(g, P);
+  if (i < 0) return false;
+  const t = apply(inv(g.layers[i].M), P);
+  return S.cuff === 'right' ? t[0] > S.w * .62 : t[1] < S.h * .38;
 }
 const overPile = p => pile.length && Math.hypot(p[0] - PILE().x, (p[1] - PILE().y) * 1.3) < Math.min(W, H) * .24;
 function devOf(n) {
@@ -747,7 +784,7 @@ function commitFold(g, res) {
   const fp = footprint(g), ratio = fp.count / g.area0;
   if (dev > 6) { say(pickLine(LINES.crooked)); mood(-2); }
   else if (Math.random() < .35) say(pickLine(LINES.neat));
-  if (ratio <= (g.kind.goal || .34) || g.folds >= 6) g.finishAt = now + .9;
+  if (g.sock || ratio <= (g.kind.goal || .34) || g.folds >= 6) g.finishAt = now + .9;
 }
 // turn the whole garment over, left to right
 function flipOver(g) {
@@ -765,7 +802,7 @@ function flipOver(g) {
 }
 function unfold(g) {
   const fp = footprint(g, g.layers.slice(0, 1));
-  active = newGarment(g.kind, clamp(fp.cx, 0, W), clamp(fp.cy, 0, H));
+  active = g.sock ? makeSockPair(g.pairK, clamp(fp.cx, 0, W), clamp(fp.cy, FLOOR(), H)) : newGarment(g.kind, clamp(fp.cx, 0, W), clamp(fp.cy, 0, H));
   active.born = now; active.hinted = true;
   Snd.swish(.7); say(pickLine(['처음부터 다시~', '다시 펴서 해 봐']), 2.4, true);
 }
@@ -774,7 +811,7 @@ function finish(g) {
   let ang = fp.angle, w = fp.w, h = fp.h;
   if (h > w) { ang += Math.PI / 2; [w, h] = [h, w]; }
   const avgDev = g.devs.reduce((a, b) => a + b, 0) / Math.max(1, g.devs.length);
-  const neat = clamp((fp.fill - .72) / .22, 0, 1) * clamp(1 - avgDev / 14, 0, 1);
+  const neat = g.sock ? clamp(1 - avgDev / 14, 0, 1) : clamp((fp.fill - .72) / .22, 0, 1) * clamp(1 - avgDev / 14, 0, 1);
   const snap = snapshot(g.kind, g.layers, fp.cx, fp.cy, ang, w, h);
   const prev = stack[stack.length - 1], lean = prev ? prev.dx * (1 - neat) * .6 : 0;
   stack.push({
@@ -803,7 +840,11 @@ cv.addEventListener('pointerdown', e => {
   const p = ptr(e);
   if (cloth) return;
   if (idle()) {
-    if (hitCloth(active, p)) { drag = { P: p, preview: null, res: null }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; }
+    const i = hitLayer(active, p);
+    if (i >= 0 && active.sock && active.sock.stage === 'apart') {
+      const L = active.layers; active.layers = [L[1 - i], L[i]];
+      drag = { move: true, last: p }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing';
+    } else if (i >= 0) { drag = { P: p, preview: null, res: null }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; }
   } else if (!active && overPile(p)) {
     pick(p); cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing';
   }
@@ -811,6 +852,10 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointermove', e => {
   const p = ptr(e);
   if (cloth && cloth.held) { cloth.target = p; return; }
+  if (drag && drag.move) {
+    moveLayer(active.layers[1], p[0] - drag.last[0], p[1] - drag.last[1]); drag.last = p;
+    return;
+  }
   if (drag) {
     const Q = snapQ(drag.P, p), res = Math.hypot(Q[0] - drag.P[0], Q[1] - drag.P[1]) > 10 ? fold(active.layers, drag.P, Q) : null;
     drag.res = res; drag.preview = res ? res.layers : null;
@@ -830,7 +875,9 @@ const endDrag = () => {
     return;
   }
   if (!drag) return;
-  if (drag.res) commitFold(active, drag.res);
+  if (drag.move) snapSock(active);
+  else if (drag.res && active.sock && !cuffOK(active, drag.P)) say(pickLine(['목 부분을 잡고 뒤집어야지~', '발끝 말고 목 쪽을 잡아 봐']), 2.6, true);
+  else if (drag.res) commitFold(active, drag.res);
   drag = null; cv.style.cursor = 'grab';
 };
 cv.addEventListener('pointerup', endDrag);
@@ -840,7 +887,8 @@ $('cFlip').addEventListener('click', () => { if (idle()) flipOver(active); });
 $('cReset').addEventListener('click', () => { if (idle() && active.folds) unfold(active); });
 $('cDone').addEventListener('click', () => {
   if (!idle()) return;
-  if (!active.folds) say('아직 하나도 안 접었는데?', 2.4, true);
+  if (active.sock && active.sock.stage === 'apart') say('양말 짝부터 맞춰서 포개야지~', 2.4, true);
+  else if (!active.folds) say('아직 하나도 안 접었는데?', 2.4, true);
   else finish(active);
 });
 function syncButtons() {
@@ -902,7 +950,7 @@ function frame(ms) {
     const g = active;
     if (g && g.finishAt && now > g.finishAt) finish(g);
     else if (g && !g.folds && !g.hinted && !drag && now - g.born > 7) {
-      g.hinted = true; say('옷 끝을 잡고 반대쪽으로 끌어당겨 봐', 3.2, true);
+      g.hinted = true; say(!g.sock ? '옷 끝을 잡고 반대쪽으로 끌어당겨 봐' : g.sock.stage === 'apart' ? '한 짝을 끌어서 다른 짝 위에 포개 봐' : '목 부분을 잡고 발끝 쪽으로 뒤집어 봐', 3.2, true);
     } else if (g && g.folds && !g.flipHint && !flipTold && !drag && now - g.lastFold > 6) {
       g.flipHint = flipTold = true; say('뒤집고 싶으면 옷을 두 번 톡톡 눌러', 3.2, true);
     }
