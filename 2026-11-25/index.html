@@ -425,6 +425,7 @@ function makeCloth(K, at, rot) {
 function stepCloth(C, dt) {
   const age = now - C.t0, rs = lerp(.45, 1, ease(age / .45));
   const damp = C.held ? .986 : .978, gz = GRAV * dt * dt, P = C.pts, pin = C.held ? C.grab : -1;
+  const z0 = C.held ? null : P.map(p => p.z);
   for (const p of P) {
     const vx = (p.x - p.px) * damp, vy = (p.y - p.py) * damp, vz = (p.z - p.pz) * damp;
     p.px = p.x; p.py = p.y; p.pz = p.z;
@@ -446,6 +447,8 @@ function stepCloth(C, dt) {
     }
     for (const p of P) if (p.z < 0) p.z = 0;
   }
+  // while falling, keep most of the on-screen position so it lands near where it was seen
+  if (z0) P.forEach((p, i) => { const d = (p.z - z0[i]) * TILT * .8; p.y += d; p.py += d; });
   // the carpet grabs whatever touches it
   for (const p of P) if (p.z < .5) { p.px = lerp(p.px, p.x, .55); p.py = lerp(p.py, p.y, .55); p.pz = p.z; }
 }
