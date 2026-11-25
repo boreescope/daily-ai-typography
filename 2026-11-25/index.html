@@ -520,6 +520,7 @@ function settleCloth(C) {
     C.pts.forEach((p, i) => { const a = C.flat.from[i], b = C.flat.to[i]; p.x = lerp(a[0], b[0], t); p.y = lerp(a[1], b[1], t); p.z = a[2] * (1 - t); });
     if (t >= 1) {
       active = C.K.oneK ? makeSockPair(C.K, C.flat.g.cx, C.flat.g.cy) : C.flat.g; active.born = now; active.hinted = false;
+      { const t = talk(C.K.id, 'land'); if (t) setTimeout(() => say(t, 3.2, true), 700); }
       cloth = null; Snd.swish(.4);
     }
     return;
@@ -689,8 +690,32 @@ const LINES = {
   neat: ['오, 잘 개네', '각 잡혔다', '그렇지 그렇지'],
   stackNeat: ['반듯하다~', '가게에 파는 것 같아', '이건 내가 한 것보다 낫네'],
   stackMid: ['음, 이 정도면 됐어', '입을 땐 어차피 펴니까'],
-  stackBad: ['선반이 기울어진다…', '이건 다시 개야 될 것 같은데 ㅋㅋ', '그렇게 쌓으면 넘어가~'],
+  stackBad: ['선반이 기울어진다…', '이건 다시 개야 될 것 같은데 ㅋㅋ', '그렇게 쌓으면 넘어가~', '선반에 있는 거 눌러서 다시 가져와도 돼', '그건 서랍에 넣으면 다 풀리겠다'],
+  chat: ['오늘 볕이 좋아서 하루 만에 다 말랐네', '이따 저녁은 김치찌개 할까?', '빨래 개면서 라디오 틀까?', '너 어릴 땐 양말 짝 맞추는 게 제일 재밌다고 했는데',
+    '섬유유연제 바꿨더니 냄새 좋지?', '다 개면 각자 방에 갖다 놓는 것까지가 빨래야', '아빠는 빨래 개면 꼭 돌돌 말더라', '수건은 접어서 쌓아야 욕실장에 들어가',
+    '천천히 해, 오늘 일요일이잖아', '건조대 하나 더 사야 되나…'],
 };
+// what mom says when a piece lands on the floor, and when it reaches the shelf neatly
+const TALK = {
+  pillow: { land: ['베갯잇은 반 접고 또 반 접으면 끝이야', '네모난 건 쉬워. 모서리끼리만 맞춰'], done: ['베갯잇 반듯하다. 이불장 맨 위에 둘게'] },
+  socks: { land: ['회색 양말은 다 비슷해 보여도 짝이 있어', '양말은 한 짝씩 따로 펴 놓고 시작해'], done: ['양말 목이 안 늘어나게 잘 감쌌네'] },
+  longsocks: { land: ['긴 양말은 줄무늬 높이까지 맞춰서 포개 봐', '이건 무릎까지 오는 거라 길어. 끝까지 잘 맞춰'], done: ['긴 양말도 짝 딱 맞췄네'] },
+  sportsocks: { land: ['운동 양말은 발목 줄 색깔로 짝을 찾아', '운동 양말은 두꺼워서 한 번만 뒤집어도 돼'], done: ['운동 양말 동그랗게 잘 말렸다'] },
+  babysocks: { land: ['아기 양말 봐, 손바닥보다 작아 ㅎㅎ', '이건 사촌동생 거야. 작아서 잃어버리기 쉬워'], done: ['아기 양말은 작아서 금방 하네'] },
+  hanky: { land: ['손수건은 네 번 접어서 주머니 크기로 만들어', '손수건은 다림질한 것처럼 반듯하게 접어 봐'], done: ['손수건 네모 반듯하다. 주머니에 쏙 들어가겠어'] },
+  pants: { land: ['바지는 다리 두 쪽을 먼저 겹치고 반 접어', '바지는 주름선 따라 접어야 다릴 때 편해'], done: ['바지 주름 안 생기게 잘 갰네'] },
+  jeans: { land: ['청바지는 두꺼우니까 세 번이면 충분해', '청바지는 무거워. 허리 쪽을 잡고 끌어 봐'], done: ['청바지 각 잡혔다. 그대로 서랍 넣으면 되겠다'] },
+  pajama: { land: ['잠옷은 대충 개도 돼, 오늘 밤에 또 입을 거니까', '잠옷 소매가 길어. 소매부터 안으로 넣어'], done: ['잠옷도 반듯하게 갰네'] },
+  towel: { land: ['수건은 세로로 반, 가로로 반. 그게 다야', '수건은 접힌 쪽이 앞으로 오게 쌓아야 예뻐'], done: ['수건 호텔에서 쓰는 것 같다'] },
+  bath: { land: ['목욕 수건은 커서 한 번 더 접어야 돼', '큰 수건은 끝을 꼭 맞춰야 쌓았을 때 안 무너져'], done: ['큰 수건인데도 각이 살아 있네'] },
+  shirt: { land: ['셔츠는 소매를 등 쪽으로 먼저 접어', '셔츠는 단추 쪽을 아래로 두고 개는 거야'], done: ['셔츠 깃이 안 구겨졌어. 아빠가 좋아하겠다'] },
+  tshirt: { land: ['티셔츠는 양쪽 어깨를 가운데로 모으고 반 접어', '티셔츠는 소매부터 접으면 쉬워'], done: ['티셔츠 가게에서 개 놓은 것 같아'] },
+  stripe: { land: ['줄무늬는 줄이 비뚤어지면 바로 티 나', '줄무늬 티는 줄을 기준으로 접으면 반듯해'], done: ['줄이 하나도 안 틀어졌네'] },
+  kids: { land: ['동생 옷은 작아서 두 번만 접으면 돼', '아이 옷은 작으니까 반만 접어도 돼'], done: ['동생 옷 귀엽게 잘 갰다'] },
+  hoodie: { land: ['후드티는 모자를 먼저 안쪽으로 넣어', '후드티는 두꺼워서 많이 접으면 뚱뚱해져'], done: ['후드티 모자까지 잘 정리됐네'] },
+  dress: { land: ['원피스는 길어서 세로로 먼저 반 접어', '원피스 치마 부분이 구겨지기 쉬워. 살살'], done: ['원피스 구김 하나 없다'] },
+};
+const talk = (id, k) => TALK[id] && TALK[id][k] ? pickLine(TALK[id][k]) : null;
 
 const ST = { mood: 70, min: 14 * 60, shown: {} };
 function setStat(id, val, max) {
@@ -792,8 +817,11 @@ function commitFold(g, res) {
   const dev = devOf(res.n); g.devs.push(dev);
   Snd.swish(1); tick(2);
   const fp = footprint(g), ratio = fp.count / g.area0;
-  if (dev > 6) { say(pickLine(LINES.crooked)); mood(-2); }
-  else if (Math.random() < .35) say(pickLine(LINES.neat));
+  const d = Math.round(dev);
+  if (dev > 6) {
+    say(pickLine([...LINES.crooked, `${d}도쯤 틀어졌어. 옷 가장자리랑 나란히 접어 봐`, `접는 선이 ${d}도 비뚤어. 끝선을 맞춰서 끌어 봐`]), 2.8, true); mood(-2);
+  } else if (g.folds >= 5) say(pickLine(['너무 많이 접으면 두꺼워서 서랍에 안 들어가~', `벌써 ${g.folds}번째야. 이제 다 갰다고 해도 돼`]), 2.8, true);
+  else if (Math.random() < .55) say(pickLine([...LINES.neat, dev < 2 ? '자로 잰 것 같아' : '거의 반듯해, 조금만 더 맞추면 완벽', `${g.folds}번 접었다. 반만 더 줄이면 돼`]));
   if (g.sock || ratio <= (g.kind.goal || .34) || g.folds >= 6) g.finishAt = now + .9;
 }
 // turn the whole garment over, left to right
@@ -831,10 +859,11 @@ function finish(g) {
   });
   active = waiting.length ? waiting.shift() : null;
   Snd.swish(.5); tick(3);
+  const doneLine = neat > .6 && Math.random() < .6 && talk((g.sock ? g.pairK : g.kind).id, 'done');
   setTimeout(() => {
     updateStats();
     mood(neat > .7 ? 6 : neat > .35 ? 2 : -4);
-    say(pickLine(neat > .7 ? LINES.stackNeat : neat > .35 ? LINES.stackMid : stack.length > 1 ? LINES.stackBad : LINES.crooked), 2.8, true);
+    if (doneLine) say(doneLine, 2.8, true); else say(pickLine(neat > .7 ? LINES.stackNeat : neat > .35 ? LINES.stackMid : stack.length > 1 ? LINES.stackBad : LINES.crooked), 2.8, true);
     if (!pile.length && !active && !waiting.length && !cloth) setTimeout(allDone, 3200);
   }, 950);
 }
@@ -1008,7 +1037,7 @@ function frame(ms) {
       g.hinted = true; say(!g.sock ? '옷 끝을 잡고 반대쪽으로 끌어당겨 봐' : g.sock.stage === 'apart' ? '한 짝을 끌어서 다른 짝 위에 포개 봐' : '목 부분을 잡고 발끝 쪽으로 뒤집어 봐', 3.2, true);
     } else if (g && g.folds && !g.flipHint && !flipTold && !drag && now - g.lastFold > 6) {
       g.flipHint = flipTold = true; say('뒤집고 싶으면 옷을 두 번 톡톡 눌러', 3.2, true);
-    }
+    } else if (!drag && !(cloth && cloth.held) && now > sayUntil + 14 && now > 20) say(pickLine(LINES.chat), 3.4);
   }
   requestAnimationFrame(frame);
 }
