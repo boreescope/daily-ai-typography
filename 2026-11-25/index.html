@@ -203,11 +203,11 @@ const KINDS = [
   { id: 'pillow', size: .32 }, { id: 'pillow', size: .32, hue: 190 },
   { id: 'socks', size: .26, one: 'socks', cuff: 'right' }, { id: 'socks', size: .26, one: 'socks', cuff: 'right' },
   { id: 'pants', size: .44 }, { id: 'jeans', size: .52 }, { id: 'pajama', size: .5 },
-  { id: 'towel', size: .46 }, { id: 'towel', size: .46, hue: 150 }, { id: 'bath', size: .5 },
+  { id: 'towel', size: .46, roll: true }, { id: 'towel', size: .46, hue: 150, roll: true }, { id: 'bath', size: .5, roll: true },
   { id: 'shirt', size: .6 }, { id: 'tshirt', size: .48 },
   { id: 'kids', size: .38 }, { id: 'kids', size: .38, hue: 150 },
   { id: 'hoodie', size: .56 }, { id: 'stripe', size: .58 }, { id: 'dress', size: .52 },
-  { id: 'pillow', size: .32, hue: 80 }, { id: 'towel', size: .46, hue: 250 }, { id: 'kids', size: .38, hue: 310 },
+  { id: 'pillow', size: .32, hue: 80 }, { id: 'towel', size: .46, hue: 250, roll: true }, { id: 'kids', size: .38, hue: 310 },
   { id: 'longsocks', size: .3, one: 'longsocks1', cuff: 'top' }, { id: 'sportsocks', size: .24, one: 'sportsocks1', cuff: 'top' }, { id: 'babysocks', size: .17, one: 'babysocks1', cuff: 'top' },
   { id: 'hanky', size: .26 }, { id: 'hanky', size: .26, hue: 300 }, { id: 'sportsocks', size: .24, one: 'sportsocks1', cuff: 'top', hue: 200 },
   { id: 'pajama', size: .5, hue: 110 }, { id: 'dress', size: .52, hue: 160 }, { id: 'tshirt', size: .48, hue: 180 },
@@ -309,8 +309,8 @@ function fold(layers, P, Q) {
 }
 
 // silhouette sampled on a coarse grid: count, and the best-fitting rectangle
-function footprint(g, layers = g.layers) {
-  const K = g.kind, step = 6, pts = [];
+function solidPts(K, layers, step = 6) {
+  const pts = [];
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const l of layers) for (const p of l.poly) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
   const invs = layers.map(l => inv(l.M));
@@ -321,6 +321,10 @@ function footprint(g, layers = g.layers) {
       if (u >= 0 && v >= 0 && u < K.w && v < K.h && K.alpha[v * K.w + u] > 120) { pts.push([x, y]); break; }
     }
   }
+  return pts;
+}
+function footprint(g, layers = g.layers) {
+  const step = 6, pts = solidPts(g.kind, layers, step);
   let best = { area: 1e12 };
   for (let a = 0; a < Math.PI / 2; a += Math.PI / 90) {
     const c = Math.cos(a), s = Math.sin(a);
@@ -348,6 +352,12 @@ function renderLayers(c, K, layers, B, lift = 0) {
     }
     c.save(); c.setTransform(...B); path(); c.clip();
     c.save(); c.transform(...l.M); c.drawImage(l.back ? K.back : K.img, 0, 0); c.restore();
+    if (l.roll) {
+      const [a, , , d] = l.poly, gr = c.createLinearGradient(a[0], a[1], d[0], d[1]);
+      gr.addColorStop(0, 'rgba(50,26,10,.5)'); gr.addColorStop(.28, 'rgba(255,250,236,.3)');
+      gr.addColorStop(.6, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(50,26,10,.55)');
+      c.fillStyle = gr; path(); c.fill();
+    }
     if (l.creases.length) {
       c.globalCompositeOperation = 'source-atop';
       for (const k of l.creases) {
@@ -359,7 +369,23 @@ function renderLayers(c, K, layers, B, lift = 0) {
       }
     }
     c.restore();
+    if (l.roll) drawRollEnds(c, K, l, B);
   }
+}
+// the two ends of a rolled towel show the spiral
+function drawRollEnds(c, K, l, B) {
+  const [a, b, e, d] = l.poly, r = l.roll, ang = Math.atan2(d[1] - a[1], d[0] - a[0]);
+  c.save(); c.setTransform(...B);
+  for (const [p, q] of [[a, d], [b, e]]) {
+    const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+    c.save(); c.beginPath(); c.ellipse(mx, my, r, r * .38, ang, 0, Math.PI * 2); c.clip();
+    c.save(); c.transform(...l.M); c.drawImage(K.back, 0, 0); c.restore();
+    c.fillStyle = 'rgba(60,32,12,.18)'; c.fill();
+    c.strokeStyle = 'rgba(60,32,12,.4)'; c.lineWidth = 1;
+    for (let k = 1; k <= 3; k++) { c.beginPath(); c.ellipse(mx + Math.cos(ang) * r * .08 * k, my + Math.sin(ang) * r * .08 * k, r * k / 3.6, r * .38 * k / 3.6, ang, 0, Math.PI * 2); c.stroke(); }
+    c.restore();
+  }
+  c.restore();
 }
 
 // render layers into a standalone canvas (for the pile and the stack)
@@ -708,8 +734,8 @@ const TALK = {
   pants: { land: ['바지는 다리 두 쪽을 먼저 겹치고 반 접어', '바지는 주름선 따라 접어야 다릴 때 편해'], done: ['바지 주름 안 생기게 잘 갰네'] },
   jeans: { land: ['청바지는 두꺼우니까 세 번이면 충분해', '청바지는 무거워. 허리 쪽을 잡고 끌어 봐'], done: ['청바지 각 잡혔다. 그대로 서랍 넣으면 되겠다'] },
   pajama: { land: ['잠옷은 대충 개도 돼, 오늘 밤에 또 입을 거니까', '잠옷 소매가 길어. 소매부터 안으로 넣어'], done: ['잠옷도 반듯하게 갰네'] },
-  towel: { land: ['수건은 세로로 반, 가로로 반. 그게 다야', '수건은 접힌 쪽이 앞으로 오게 쌓아야 예뻐'], done: ['수건 호텔에서 쓰는 것 같다'] },
-  bath: { land: ['목욕 수건은 커서 한 번 더 접어야 돼', '큰 수건은 끝을 꼭 맞춰야 쌓았을 때 안 무너져'], done: ['큰 수건인데도 각이 살아 있네'] },
+  towel: { land: ['수건 끝을 꾹 누르고 있다가 밀면 돌돌 말려', '수건은 반 접고 끝을 꾹 눌러서 밀면 말 수도 있어', '수건은 세로로 반, 가로로 반. 그게 다야', '수건은 접힌 쪽이 앞으로 오게 쌓아야 예뻐'], done: ['수건 호텔에서 쓰는 것 같다'] },
+  bath: { land: ['큰 수건은 반 접고 끝을 꾹 눌렀다 밀면 말 수 있어', '목욕 수건은 커서 한 번 더 접어야 돼', '큰 수건은 끝을 꼭 맞춰야 쌓았을 때 안 무너져'], done: ['큰 수건인데도 각이 살아 있네'] },
   shirt: { land: ['셔츠는 소매를 등 쪽으로 먼저 접어', '셔츠는 단추 쪽을 아래로 두고 개는 거야'], done: ['셔츠 깃이 안 구겨졌어. 아빠가 좋아하겠다'] },
   tshirt: { land: ['티셔츠는 양쪽 어깨를 가운데로 모으고 반 접어', '티셔츠는 소매부터 접으면 쉬워'], done: ['티셔츠 가게에서 개 놓은 것 같아'] },
   stripe: { land: ['줄무늬는 줄이 비뚤어지면 바로 티 나', '줄무늬 티는 줄을 기준으로 접으면 반듯해'], done: ['줄이 하나도 안 틀어졌네'] },
@@ -826,8 +852,53 @@ function commitFold(g, res) {
   else if (Math.random() < .55) say(pickLine([...LINES.neat, dev < 2 ? '자로 잰 것 같아' : '거의 반듯해, 조금만 더 맞추면 완벽', `${g.folds}번 접었다. 반만 더 줄이면 돼`]));
   if (g.sock || ratio <= (g.kind.goal || .34) || g.folds >= 6) g.finishAt = now + .9;
 }
+/* ---------- towels: hold an edge, then push to roll it up ---------- */
+function rollStart(g, v) {
+  const fp = footprint(g), a0 = fp.angle;
+  const a = a0 + Math.round((Math.atan2(v[1], v[0]) - a0) / (Math.PI / 2)) * Math.PI / 2;
+  const n = [Math.cos(a), Math.sin(a)], t = [-n[1], n[0]];
+  let s0 = 1e9, s1 = -1e9, t0 = 1e9, t1 = -1e9;
+  for (const p of solidPts(g.kind, g.layers)) {
+    const sv = p[0] * n[0] + p[1] * n[1], tv = p[0] * t[0] + p[1] * t[1];
+    s0 = Math.min(s0, sv); s1 = Math.max(s1, sv); t0 = Math.min(t0, tv); t1 = Math.max(t1, tv);
+  }
+  const area = g.layers.reduce((sum, l) => sum + polyArea(l.poly), 0);
+  return { base: g.layers, n, t, s0: s0 - 3, s1: s1 + 3, t0: t0 - 3, t1: t1 + 3, th: 2.6 * area / fp.count, d: 0 };
+}
+const rollFull = R => R.s1 - R.s0;
+const rollRadius = R => Math.sqrt(20 + clamp(R.d, 0, rollFull(R)) * R.th / Math.PI);
+function rollLayers(g, R) {
+  const r = rollRadius(R), done = rollFull(R) - R.d < r * 1.2, sm = done ? R.s1 - r : R.s0 + R.d;
+  const { n, t } = R, m = [n[0] * sm, n[1] * sm], keep = [];
+  if (!done) for (const l of R.base) {
+    const a = clipHalf(l.poly, m, n, true);
+    if (a.length > 2 && polyArea(a) > .5) keep.push({ ...l, poly: a, lift: false });
+  }
+  const at = (sv, tv) => [n[0] * sv + t[0] * tv, n[1] * sv + t[1] * tv];
+  const A = at(sm - r, R.t0), B = at(sm - r, R.t1), C = at(sm + r, R.t1), D = at(sm + r, R.t0);
+  const K = g.kind, M0 = R.base[0].M, ex = Math.hypot(M0[0], M0[1]) || 1;
+  const along = Math.abs(M0[0] * t[0] + M0[1] * t[1]) / ex > .7;
+  const u = [B[0] - A[0], B[1] - A[1]], w = [D[0] - A[0], D[1] - A[1]];
+  const M = along ? [u[0] / K.w, u[1] / K.w, w[0] / K.h, w[1] / K.h, A[0], A[1]] : [w[0] / K.w, w[1] / K.w, u[0] / K.h, u[1] / K.h, A[0], A[1]];
+  return { layers: keep.concat({ poly: [A, B, C, D], M, back: false, lift: false, creases: [], roll: r }), done };
+}
+function commitRoll(g, R) {
+  if (R.d < 4) {
+    if (g.roll) { g.layers = g.roll.base; g.roll = null; g.folds--; g.devs.pop(); }
+    return;
+  }
+  const first = !g.roll, res = rollLayers(g, R);
+  g.roll = R; g.layers = res.layers; g.settle = now; g.lastFold = now;
+  Snd.swish(.8);
+  if (first) {
+    g.folds++; g.devs.push(devOf(R.n)); tick(1);
+    say(pickLine(['돌돌 마는 거야? 그것도 좋지', '수건은 말아 두면 욕실장에 세워서 넣을 수 있어', '끝까지 단단하게 말아야 안 풀려']), 2.8, true);
+  }
+  if (res.done) { R.d = rollFull(R); g.finishAt = now + .9; tick(2); }
+}
 // turn the whole garment over, left to right
 function flipOver(g) {
+  if (g.roll) { say('말던 걸 뒤집으면 풀려~', 2.4, true); return; }
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
   for (const l of g.layers) for (const p of l.poly) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
   const cx = (x0 + x1) / 2, X = [-1, 0, 0, 1, 2 * cx, 0], mir = p => apply(X, p);
@@ -841,7 +912,7 @@ function flipOver(g) {
   if (g.flipped === 1 && Math.random() < .5) say(pickLine(['뒤집어서 개는 거야? 오~', '뒷면부터 접는 게 정석이지']));
 }
 function unfold(g) {
-  const fp = footprint(g, g.layers.slice(0, 1));
+  const fp = footprint(g, (g.roll ? g.roll.base : g.layers).slice(0, 1));
   active = g.sock ? makeSockPair(g.pairK, clamp(fp.cx, 0, W), clamp(fp.cy, FLOOR(), H)) : newGarment(g.kind, clamp(fp.cx, 0, W), clamp(fp.cy, 0, H));
   active.born = now; active.hinted = true;
   Snd.swish(.7); say(pickLine(['처음부터 다시~', '다시 펴서 해 봐']), 2.4, true);
@@ -861,7 +932,7 @@ function finish(g) {
   });
   active = waiting.length ? waiting.shift() : null;
   Snd.swish(.5); tick(3);
-  const doneLine = neat > .6 && Math.random() < .6 && talk((g.sock ? g.pairK : g.kind).id, 'done');
+  const doneLine = g.roll && neat > .5 ? pickLine(['돌돌 잘 말았네. 호텔 욕실 같다', '단단하게 말렸다. 이건 안 풀리겠어']) : neat > .6 && Math.random() < .6 && talk((g.sock ? g.pairK : g.kind).id, 'done');
   setTimeout(() => {
     updateStats();
     mood(neat > .7 ? 6 : neat > .35 ? 2 : -4);
@@ -889,7 +960,12 @@ cv.addEventListener('pointerdown', e => {
     if (i >= 0 && active.sock && active.sock.stage === 'apart') {
       const L = active.layers; active.layers = [L[1 - i], L[i]];
       drag = { move: true, last: p }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing';
-    } else if (i >= 0) { drag = { P: p, preview: null, res: null }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; }
+    } else if (i >= 0) {
+      const d = drag = { P: p, preview: null, res: null };
+      if (active.roll) d.roll = { R: active.roll, from: p, d0: active.roll.d };
+      else if (active.kind.roll) setTimeout(() => { if (drag === d && !d.moved) { d.arm = true; Snd.swish(.3); cv.style.cursor = 'move'; } }, 380);
+      cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing';
+    }
   } else if (!active && overPile(p)) {
     pick(p); cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing';
   }
@@ -902,6 +978,17 @@ cv.addEventListener('pointermove', e => {
     return;
   }
   if (drag) {
+    if (!drag.moved && Math.hypot(p[0] - drag.P[0], p[1] - drag.P[1]) > 8) {
+      drag.moved = true;
+      if (drag.arm) drag.roll = { R: rollStart(active, [p[0] - drag.P[0], p[1] - drag.P[1]]), from: drag.P, d0: 0 };
+    }
+    if (drag.roll) {
+      const R = drag.roll.R, f = drag.roll.from;
+      R.d = clamp(drag.roll.d0 + (p[0] - f[0]) * R.n[0] + (p[1] - f[1]) * R.n[1], 0, rollFull(R));
+      drag.preview = R.d < 4 ? R.base : rollLayers(active, R).layers;
+      return;
+    }
+    if (drag.arm) return;
     const Q = snapQ(drag.P, p), res = Math.hypot(Q[0] - drag.P[0], Q[1] - drag.P[1]) > 10 ? fold(active.layers, drag.P, Q) : null;
     drag.res = res; drag.preview = res ? res.layers : null;
     return;
@@ -920,7 +1007,8 @@ const endDrag = () => {
     return;
   }
   if (!drag) return;
-  if (drag.move) snapSock(active);
+  if (drag.roll) commitRoll(active, drag.roll.R);
+  else if (drag.move) snapSock(active);
   else if (drag.res && active.sock && !cuffOK(active, drag.P)) say(pickLine(['목 부분을 잡고 뒤집어야지~', '발끝 말고 목 쪽을 잡아 봐']), 2.6, true);
   else if (drag.res) commitFold(active, drag.res);
   drag = null; cv.style.cursor = 'grab';
@@ -941,6 +1029,11 @@ function layoutFloor() {
   gs.forEach((g, k) => {
     const dx = x - box[k][0];
     for (const l of g.layers) moveLayer(l, dx, 0);
+    if (g.roll) {
+      const R = g.roll;
+      R.base = R.base.map(l => { const c = { ...l }; moveLayer(c, dx, 0); return c; });
+      R.s0 += dx * R.n[0]; R.s1 += dx * R.n[0]; R.t0 += dx * R.t[0]; R.t1 += dx * R.t[0];
+    }
     g.cx += dx; x += box[k][1] - box[k][0] + Math.min(gap, 40);
   });
 }
