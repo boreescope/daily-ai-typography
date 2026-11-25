@@ -633,6 +633,7 @@ function drawShelf() {
     if (t < 0) return;
     const sn = it.snap, s = Math.min(.8, SW * .64 / sn.w), ty = base - i * gap - sn.h * s * .3;
     const k = clamp(t, 0, 1), y = k < 1 ? lerp(-sn.h * s, ty, 1 - Math.pow(1 - k, 3)) : ty;
+    it.hit = { x: SW / 2 + it.dx, y, w: sn.w * s, h: sn.h * s, r: it.r };
     sx.save(); sx.translate(SW / 2 + it.dx, y); sx.rotate(it.r); sx.scale(s, s);
     if (i === 0) shadowOn(sx, 12, 5, .45);
     sx.globalAlpha = .55; sx.drawImage(sn.dark, -sn.w / 2, -sn.h / 2 + 6, sn.w, sn.h);
@@ -815,7 +816,7 @@ function finish(g) {
   const snap = snapshot(g.kind, g.layers, fp.cx, fp.cy, ang, w, h);
   const prev = stack[stack.length - 1], lean = prev ? prev.dx * (1 - neat) * .6 : 0;
   stack.push({
-    snap, neat, t0: now, from: { x: fp.cx, y: fp.cy, r: ang },
+    snap, neat, t0: now, from: { x: fp.cx, y: fp.cy, r: ang }, K: g.sock ? g.pairK : g.kind,
     dx: lean + (1 - neat) * rand(-18, 18) + rand(-1.5, 1.5),
     r: (1 - neat) * rand(-.3, .3) + rand(-.02, .02),
   });
@@ -882,6 +883,29 @@ const endDrag = () => {
 };
 cv.addEventListener('pointerup', endDrag);
 cv.addEventListener('pointercancel', () => { drag = null; release(); });
+
+// take a folded piece back off the shelf and spread it out again
+function shelfHit(e) {
+  const r = sv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const h = stack[i].hit;
+    if (!h || now - stack[i].t0 < FLY + .45) continue;
+    const c = Math.cos(-h.r), s = Math.sin(-h.r), dx = x - h.x, dy = y - h.y;
+    if (Math.abs(dx * c - dy * s) < h.w * .42 && Math.abs(dx * s + dy * c) < h.h * .38) return i;
+  }
+  return -1;
+}
+sv.addEventListener('pointermove', e => { sv.style.cursor = shelfHit(e) >= 0 ? 'pointer' : 'default'; });
+sv.addEventListener('click', e => {
+  const i = shelfHit(e);
+  if (i < 0) return;
+  if (active || cloth) { say('지금 개는 것부터 마저 하자~', 2.4, true); return; }
+  const it = stack.splice(i, 1)[0], c = CENTER();
+  active = it.K.oneK ? makeSockPair(it.K, c.x, c.y) : newGarment(it.K, c.x, c.y);
+  active.born = now; active.hinted = true; active.settle = now;
+  Snd.swish(.7); tick(1); updateStats();
+  say(pickLine(['다시 개 보게?', '마음에 안 들었구나 ㅎㅎ', '그래, 다시 해 봐']), 2.6, true);
+});
 
 $('cFlip').addEventListener('click', () => { if (idle()) flipOver(active); });
 $('cReset').addEventListener('click', () => { if (idle() && active.folds) unfold(active); });
