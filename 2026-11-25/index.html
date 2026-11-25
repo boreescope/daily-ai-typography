@@ -11,7 +11,7 @@
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; overflow: hidden; }
   body {
-    background: #b98a5a;
+    background: #cdbb9f;
     color: #fff;
     font-family: 'Noto Sans KR', sans-serif;
     user-select: none;
@@ -73,20 +73,28 @@ const gcv = document.createElement('canvas'), gx = gcv.getContext('2d');
 
 /* ---------- laundry ---------- */
 const KINDS = [
-  { id: 'pillow', size: .36 },
-  { id: 'pants',  size: .46 },
-  { id: 'towel',  size: .48 },
-  { id: 'shirt',  size: .62 },
-  { id: 'tshirt', size: .5 },
+  { id: 'pillow', size: .32 }, { id: 'pillow', size: .32, hue: 190 },
+  { id: 'socks', size: .26, goal: .55 }, { id: 'socks', size: .26, goal: .55 },
+  { id: 'pants', size: .44 }, { id: 'jeans', size: .52 }, { id: 'pajama', size: .5 },
+  { id: 'towel', size: .46 }, { id: 'towel', size: .46, hue: 150 }, { id: 'bath', size: .5 },
+  { id: 'shirt', size: .6 }, { id: 'tshirt', size: .48 },
+  { id: 'kids', size: .38 }, { id: 'kids', size: .38, hue: 150 },
+  { id: 'hoodie', size: .56 }, { id: 'stripe', size: .58 }, { id: 'dress', size: .52 },
+  { id: 'pillow', size: .32, hue: 80 }, { id: 'towel', size: .46, hue: 250 }, { id: 'kids', size: .38, hue: 310 },
+  { id: 'pajama', size: .5, hue: 110 }, { id: 'dress', size: .52, hue: 160 }, { id: 'tshirt', size: .48, hue: 180 },
 ];
-const floorImg = new Image(); floorImg.src = 'floor.webp';
+const floorImg = new Image(); floorImg.src = 'carpet.webp';
+const imgCache = {};
+const loadImg = id => imgCache[id] || (imgCache[id] = new Promise(res => { const i = new Image(); i.onload = () => res(i); i.src = id + '.webp'; }));
 
 function loadKind(k) {
-  return new Promise(res => {
-    const img = new Image();
-    img.onload = () => {
-      const w = img.width, h = img.height;
+  return loadImg(k.id).then(src => {
+    {
+      const w = src.width, h = src.height;
       const mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+      const img = mk(), ix = img.getContext('2d');
+      if (k.hue) ix.filter = `hue-rotate(${k.hue}deg) saturate(.55) brightness(1.04)`;
+      ix.drawImage(src, 0, 0);
       const back = mk(), bx = back.getContext('2d');
       bx.drawImage(img, 0, 0);
       bx.globalCompositeOperation = 'source-atop';
@@ -99,9 +107,7 @@ function loadKind(k) {
       const data = a.getImageData(0, 0, w, h).data, alpha = new Uint8Array(w * h);
       for (let i = 0; i < w * h; i++) alpha[i] = data[i * 4 + 3];
       Object.assign(k, { img, back, sh, w, h, alpha });
-      res();
-    };
-    img.src = k.id + '.webp';
+    }
   });
 }
 
@@ -259,11 +265,21 @@ function crumple(K) {
 }
 function buildPile() {
   pile = kinds.map((K, i) => {
-    const p = PILE(), a = i * 2.4 + rand(-.4, .4), r = 26 + rand(0, 26) * (i ? 1 : 0);
-    return { K, snap: crumple(K), ox: Math.cos(a) * r * 1.2, oy: Math.sin(a) * r * .6 - i * 9, r: rand(-.9, .9), s: .62 };
+    return { K, snap: crumple(K), r: rand(-1.2, 1.2), s: .54 };
   });
   for (let i = pile.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [pile[i], pile[j]] = [pile[j], pile[i]]; }
+  placePile();
 }
+function placePile() {
+  const R = Math.min(W, H) * .17, n = pile.length;
+  pile.forEach((it, i) => {
+    const k = i / n, a = i * 2.39996, r = R * (1 - k * .75) * Math.sqrt(rand(.3, 1));
+    it.ox = Math.cos(a) * r * 1.25; it.oy = Math.sin(a) * r * .8 - k * R * .35;
+  });
+  pileDirty = true;
+}
+let pileDirty = true;
+const pcv = document.createElement('canvas'), px = pcv.getContext('2d');
 
 function drawFloor() {
   const iw = floorImg.width || 1, ih = floorImg.height || 1, s = Math.max(W / iw, H / ih);
@@ -279,15 +295,19 @@ function shadowOn(c, blur, oy, a = .3) {
 function shadowOff(c) { c.shadowColor = 'transparent'; c.shadowBlur = 0; c.shadowOffsetX = c.shadowOffsetY = 0; }
 
 function drawPile() {
-  const p = PILE();
-  pile.forEach(it => {
-    const sn = it.snap, s = it.s * (it.lift || 1);
-    ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.translate(p.x + it.ox, p.y + it.oy); ctx.rotate(it.r); ctx.scale(s, s);
-    shadowOn(ctx, 10, 4, .32);
-    ctx.drawImage(sn.cv, -sn.w / 2, -sn.h / 2, sn.w, sn.h);
-    ctx.restore();
-  });
+  if (pileDirty) {
+    const p = PILE(); pileDirty = false;
+    px.setTransform(1, 0, 0, 1, 0, 0); px.clearRect(0, 0, pcv.width, pcv.height);
+    pile.forEach(it => {
+      const sn = it.snap, s = it.s;
+      px.save(); px.setTransform(dpr, 0, 0, dpr, 0, 0);
+      px.translate(p.x + it.ox, p.y + it.oy); px.rotate(it.r); px.scale(s, s);
+      shadowOn(px, 10, 4, .32);
+      px.drawImage(sn.cv, -sn.w / 2, -sn.h / 2, sn.w, sn.h);
+      px.restore();
+    });
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(pcv, 0, 0);
 }
 
 function drawStack() {
@@ -321,10 +341,17 @@ function drawActive() {
     T = mul([cs, sn, -sn, cs, x, y], [1, 0, 0, 1, -c.x, -c.y]);
     if (t >= 1) g.spread = null;
   }
-  if (g.leaving) return;
+  let drawn = layers;
+  if (g.flip) {
+    const t = clamp((now - g.flip.t0) / .5, 0, 1), sx = Math.max(.02, Math.abs(Math.cos(Math.PI * ease(t))));
+    const cx = g.flip.cx, cy = g.flip.cy, up = Math.sin(Math.PI * t) * 26;
+    T = mul(T, [sx, 0, 0, 1 + .04 * Math.sin(Math.PI * t), cx - sx * cx, -up - .04 * Math.sin(Math.PI * t) * cy]);
+    if (ease(t) < .5) drawn = g.flip.from;
+    if (t >= 1) g.flip = null;
+  }
   gx.setTransform(1, 0, 0, 1, 0, 0); gx.clearRect(0, 0, gcv.width, gcv.height);
   const lift = drag && drag.preview ? 1 : clamp(1 - (now - (g.settle || -9)) / .25, 0, 1);
-  renderLayers(gx, g.kind, layers, mul([dpr, 0, 0, dpr, 0, 0], T), lift);
+  renderLayers(gx, g.kind, drawn, mul([dpr, 0, 0, dpr, 0, 0], T), lift);
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = alpha;
   shadowOn(ctx, 16, 5, .3); ctx.drawImage(gcv, 0, 0); ctx.restore();
 }
@@ -357,7 +384,7 @@ function hitCloth(g, p) {
   }
   return false;
 }
-const overPile = p => pile.length && Math.hypot(p[0] - PILE().x, (p[1] - PILE().y) * 1.4) < Math.min(W, H) * .2;
+const overPile = p => pile.length && Math.hypot(p[0] - PILE().x, (p[1] - PILE().y) * 1.3) < Math.min(W, H) * .24;
 function devOf(n) {
   const a = ((Math.atan2(n[1], n[0]) % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2);
   return Math.min(a, Math.PI / 2 - a) * 180 / Math.PI;
@@ -370,7 +397,7 @@ function snapQ(P, Q) {
 }
 
 function pick() {
-  const it = pile.pop(), c = CENTER(), p = PILE();
+  const it = pile.pop(), c = CENTER(), p = PILE(); pileDirty = true;
   active = newGarment(it.K, c.x, c.y);
   active.spread = { t0: now, x: p.x + it.ox, y: p.y + it.oy, r: it.r, s: it.s * .75 };
   active.born = now; active.hinted = false;
@@ -383,7 +410,21 @@ function commitFold(g, res) {
   const fp = footprint(g), ratio = fp.count / g.area0;
   if (dev > 6) say(pickLine(LINES.crooked));
   else if (Math.random() < .35) say(pickLine(LINES.neat));
-  if (ratio <= .34 || g.folds >= 6) g.finishAt = now + .9;
+  if (ratio <= (g.kind.goal || .34) || g.folds >= 6) g.finishAt = now + .9;
+}
+// turn the whole garment over, left to right
+function flipOver(g) {
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const l of g.layers) for (const p of l.poly) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  const cx = (x0 + x1) / 2, X = [-1, 0, 0, 1, 2 * cx, 0], mir = p => apply(X, p);
+  g.flip = { t0: now, from: g.layers, cx, cy: (y0 + y1) / 2 };
+  g.layers = g.layers.slice().reverse().map(l => ({
+    poly: l.poly.map(mir).reverse(), M: mul(X, l.M), back: !l.back, lift: false,
+    creases: l.creases.map(c => ({ m: mir(c.m), n: [-c.n[0], c.n[1]] })),
+  }));
+  g.flipped = (g.flipped || 0) + 1;
+  Snd.swish(.8);
+  if (g.flipped === 1 && Math.random() < .5) say(pickLine(['뒤집어서 개는 거야? 오~', '뒷면부터 접는 게 정석이지']));
 }
 function finish(g) {
   const fp = footprint(g);
@@ -417,7 +458,7 @@ function allDone() {
 
 cv.addEventListener('pointerdown', e => {
   const p = ptr(e);
-  if (active && !active.spread && !active.finishAt) {
+  if (active && !active.spread && !active.flip && !active.finishAt) {
     if (hitCloth(active, p)) { drag = { P: p, preview: null, res: null }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; }
   } else if (!active && overPile(p)) pick();
 });
@@ -429,6 +470,10 @@ cv.addEventListener('pointermove', e => {
     return;
   }
   cv.style.cursor = active && !active.spread && hitCloth(active, p) ? 'grab' : !active && overPile(p) ? 'pointer' : 'default';
+});
+cv.addEventListener('dblclick', e => {
+  const p = ptr(e);
+  if (active && !active.spread && !active.flip && !active.finishAt && hitCloth(active, p)) { drag = null; flipOver(active); }
 });
 const endDrag = () => {
   if (!drag) return;
@@ -467,9 +512,10 @@ $('snd').addEventListener('click', () => Snd.toggle());
 /* ---------- loop ---------- */
 function resize() {
   dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
-  cv.width = gcv.width = W * dpr; cv.height = gcv.height = H * dpr;
+  cv.width = gcv.width = pcv.width = W * dpr; cv.height = gcv.height = pcv.height = H * dpr;
+  if (pile.length) placePile();
 }
-let t0 = performance.now(), last = t0, ready = false;
+let t0 = performance.now(), last = t0, ready = false, flipTold = false;
 function frame(ms) {
   last = ms; now = (ms - t0) / 1000;
   drawFloor();
@@ -479,6 +525,8 @@ function frame(ms) {
     if (g && g.finishAt && now > g.finishAt) finish(g);
     else if (g && !g.folds && !g.hinted && !drag && now - g.born > 8) {
       g.hinted = true; say('끝을 잡고 반대쪽으로 끌어당겨 봐', 3.2, true);
+    } else if (g && g.folds && !g.flipHint && !flipTold && !drag && now - g.lastFold > 6) {
+      g.flipHint = flipTold = true; say('뒤집고 싶으면 옷을 두 번 톡톡 눌러', 3.2, true);
     }
   }
   requestAnimationFrame(frame);
@@ -497,12 +545,12 @@ Promise.all(KINDS.map(loadKind)).then(() => {
   if (PREVIEW) {
     const c = CENTER();
     for (const id of ['towel', 'pillow']) {
-      const i = pile.findIndex(p => p.K.id === id), it = pile.splice(i, 1)[0];
+      const i = pile.findIndex(p => p.K.id === id), it = pile.splice(i, 1)[0]; pileDirty = true;
       const g = newGarment(it.K, c.x, c.y);
       g.layers = halfFold(g, 'x').layers; g.layers = halfFold(g, 'y').layers;
       finish(g); stack[stack.length - 1].anim = null;
     }
-    const i = pile.findIndex(p => p.K.id === 'tshirt'), it = pile.splice(i, 1)[0];
+    const i = pile.findIndex(p => p.K.id === 'tshirt'), it = pile.splice(i, 1)[0]; pileDirty = true;
     active = newGarment(it.K, c.x, c.y);
     active.layers = halfFold(active, 'x', -1).layers;
     const res = halfFold(active, 'y', 1, .12);
