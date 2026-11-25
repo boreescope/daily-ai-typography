@@ -4,9 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>접기 — Sunday Laundry</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@500;700&family=Space+Mono:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
 <style>
   :root {
     --navy: #1c2244; --navy2: #2c3568; --gold: #d9b45e; --gold2: #f6dfa0; --goldd: #6e5020;
@@ -20,7 +18,8 @@
       radial-gradient(circle at 50% 50%, rgba(217,180,94,.06) 0 4px, transparent 5px) 13px 13px / 26px 26px,
       linear-gradient(180deg, #252c58, #141832);
     color: var(--ink);
-    font-family: 'Gowun Batang', 'Noto Sans KR', serif;
+    font-family: 'Galmuri14', 'Galmuri11', sans-serif; font-size: 15px;
+    -webkit-font-smoothing: none; font-smooth: never;
     user-select: none;
   }
   #app {
@@ -55,7 +54,7 @@
     padding: 8px 12px;
     background: var(--navy); border: 2px solid var(--gold); border-radius: 4px;
     color: var(--gold2);
-    font: 700 10px/1 'Space Mono', monospace; letter-spacing: .14em;
+    font: 10px/1 'Galmuri9', monospace; letter-spacing: .08em;
     text-decoration: none; cursor: pointer;
   }
   .home-btn:hover, .snd:hover { background: var(--navy2); color: #fff; }
@@ -65,10 +64,10 @@
     background: linear-gradient(180deg, var(--navy2), var(--navy));
     color: var(--gold2);
   }
-  .plate.title b { font-size: 21px; letter-spacing: .08em; }
-  .plate.title small { font: 700 9px/1 'Space Mono', monospace; letter-spacing: .24em; opacity: .7; }
+  .plate.title b { font: 700 24px/1 'Galmuri11', sans-serif; letter-spacing: .04em; }
+  .plate.title small { font: 10px/1 'Galmuri9', monospace; letter-spacing: .16em; opacity: .7; }
   .plate.clock { margin-left: auto; gap: 14px; font-size: 15px; }
-  .plate.clock b { font-size: 21px; color: #fff; min-width: 92px; text-align: right; }
+  .plate.clock b { font: 700 24px/1 'Galmuri11', sans-serif; color: #fff; min-width: 92px; text-align: right; }
 
   /* play window */
   .play { grid-column: 1; grid-row: 2; background: #3a2616; }
@@ -80,7 +79,7 @@
     position: absolute; left: 16px; top: 14px; z-index: 4;
     padding: 5px 14px 6px;
     background: rgba(28,34,68,.86); border: 1px solid var(--gold); border-radius: 3px;
-    color: var(--gold2); font-size: 14px; letter-spacing: .1em;
+    color: var(--gold2); font-size: 15px; letter-spacing: 0;
     pointer-events: none;
   }
 
@@ -91,10 +90,10 @@
     position: absolute; left: 50%; top: -12px; transform: translateX(-50%);
     padding: 4px 18px 5px; white-space: nowrap;
     background: var(--wine); border: 2px solid var(--gold); border-radius: 3px;
-    color: var(--gold2); font-size: 14px; font-weight: 700; letter-spacing: .12em;
+    color: var(--gold2); font-size: 15px; letter-spacing: .06em;
   }
   .stat { position: relative; display: grid; grid-template-columns: 74px 1fr 40px; align-items: center; gap: 8px; margin: 9px 0; font-size: 15px; }
-  .stat b { text-align: right; font-size: 16px; }
+  .stat b { text-align: right; font-size: 15px; font-weight: 400; }
   .bar { height: 13px; background: #3a2a1c; border: 1px solid var(--goldd); border-radius: 2px; overflow: hidden; }
   .bar i {
     display: block; height: 100%; width: 0;
@@ -105,7 +104,7 @@
   #sLeft i { background: repeating-linear-gradient(90deg, transparent 0 9px, rgba(0,0,0,.18) 9px 10px), linear-gradient(180deg, #9fd0e8, #3f86b0); }
   .pop {
     position: absolute; right: 2px; top: -6px;
-    font: 700 15px/1 'Noto Sans KR', sans-serif; color: #2f7a3a;
+    font: 15px/1 'Galmuri14', sans-serif; color: #2f7a3a;
     animation: pop 1.3s ease-out forwards; pointer-events: none;
   }
   .pop.bad { color: #b0303f; }
@@ -118,7 +117,7 @@
   .cmd button {
     position: relative; padding: 9px 12px 9px 30px; text-align: left;
     background: var(--navy); border: 2px solid var(--goldd); border-radius: 3px;
-    color: #f4ead6; font: 700 16px/1.2 'Gowun Batang', serif; letter-spacing: .06em;
+    color: #f4ead6; font: 15px/1.2 'Galmuri14', sans-serif; letter-spacing: 0;
     cursor: pointer;
   }
   .cmd button::before { content: '▶'; position: absolute; left: 11px; top: 11px; font-size: 11px; color: var(--gold); opacity: 0; }
@@ -146,8 +145,8 @@
   .talk .portrait img { animation: bob .28s ease-in-out infinite alternate; }
   @keyframes bob { to { transform: translateY(-2px); } }
   .say { flex: 1; display: flex; flex-direction: column; padding-top: 6px; }
-  .name { align-self: flex-start; margin-bottom: 8px; padding: 2px 14px 3px; background: var(--wine); border: 1px solid var(--gold); border-radius: 2px; color: var(--gold2); font-size: 14px; letter-spacing: .2em; }
-  #msg { font-size: 21px; line-height: 1.55; text-shadow: 0 1px 0 rgba(0,0,0,.4); }
+  .name { align-self: flex-start; margin-bottom: 8px; padding: 2px 14px 3px; background: var(--wine); border: 1px solid var(--gold); border-radius: 2px; color: var(--gold2); font-size: 15px; letter-spacing: .1em; }
+  #msg { font: 24px/1.5 'Galmuri11', sans-serif; text-shadow: 0 1px 0 rgba(0,0,0,.4); }
   .next { position: absolute; right: 18px; bottom: 12px; color: var(--gold); font-size: 13px; opacity: 0; }
   .done .next { animation: blink 1s steps(2) infinite; }
   @keyframes blink { 50% { opacity: 1; } }
