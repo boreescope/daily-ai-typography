@@ -211,7 +211,7 @@ const KINDS = [
   { id: 'pillow', size: .32, hue: 80 }, { id: 'towel', size: .46, hue: 250 }, { id: 'kids', size: .38, hue: 310 },
   { id: 'pajama', size: .5, hue: 110 }, { id: 'dress', size: .52, hue: 160 }, { id: 'tshirt', size: .48, hue: 180 },
 ];
-const floorImg = new Image(); floorImg.src = 'carpet.webp';
+const floorImg = new Image(); floorImg.src = 'room.webp';
 const imgCache = {};
 const loadImg = id => imgCache[id] || (imgCache[id] = new Promise(res => { const i = new Image(); i.onload = () => res(i); i.src = id + '.webp'; }));
 
@@ -530,7 +530,7 @@ function settleCloth(C) {
     const pr = PILE().x + Math.min(W, H) * .2;
     let cx = sx / n, cy = sy / n;
     if (cx - hw * .6 < pr) cx = pr + hw * .6;
-    cx = clamp(cx, hw, Math.max(hw, W - hw)); cy = clamp(cy, hh, Math.max(hh, H - hh));
+    cx = clamp(cx, hw, Math.max(hw, W - hw)); cy = clamp(cy, FLOOR() + hh, Math.max(FLOOR() + hh, H - hh));
     const g = newGarment(K, cx, cy), M = g.layers[0].M;
     C.flat = { t0: now, g, from: C.pts.map(p => [p.x, p.y, p.z]), to: C.pts.map(p => apply(M, [p.u, p.v])) };
     Snd.swish(.7);
@@ -541,8 +541,9 @@ function settleCloth(C) {
 const sv = $('sv'), sx = sv.getContext('2d');
 let SW = 0, SH = 0;
 let kinds = [], pile = [], stack = [], active = null, cloth = null, drag = null, now = 0;
-const PILE = () => ({ x: W * .19, y: H * .6 });
-const CENTER = () => ({ x: W * .6, y: H * .5 });
+const FLOOR = () => H * .36;
+const PILE = () => ({ x: W * .2, y: H * .68 });
+const CENTER = () => ({ x: W * .6, y: H * .64 });
 
 function crumple(K) {
   const g = newGarment(K, 0, 0);
@@ -577,7 +578,7 @@ function drawFloor() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (floorImg.complete && floorImg.width) ctx.drawImage(floorImg, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
   const v = ctx.createRadialGradient(W * .55, H * .4, Math.min(W, H) * .25, W * .5, H * .5, Math.max(W, H) * .75);
-  v.addColorStop(0, 'rgba(255,220,160,.08)'); v.addColorStop(1, 'rgba(50,25,8,.4)');
+  v.addColorStop(0, 'rgba(255,220,160,.05)'); v.addColorStop(1, 'rgba(50,25,8,.28)');
   ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
 }
 function shadowOn(c, blur, oy, a = .3) {
