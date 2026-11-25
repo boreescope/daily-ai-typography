@@ -216,8 +216,9 @@ const imgCache = {};
 const loadImg = id => imgCache[id] || (imgCache[id] = new Promise(res => { const i = new Image(); i.onload = () => res(i); i.src = id + '.webp'; }));
 
 const loadKind = k => loadKind0(k).then(() => k.one && loadKind0(k.oneK = { id: k.one, hue: k.hue, cuff: k.cuff }));
+const BACKS = new Set(['pants', 'jeans', 'pajama', 'shirt', 'tshirt', 'kids', 'hoodie', 'stripe', 'dress']);
 function loadKind0(k) {
-  return loadImg(k.id).then(src => {
+  return Promise.all([loadImg(k.id), BACKS.has(k.id) ? loadImg(k.id + '_b') : null]).then(([src, bsrc]) => {
     {
       const w = src.width, h = src.height;
       const mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -225,9 +226,15 @@ function loadKind0(k) {
       if (k.hue) ix.filter = `hue-rotate(${k.hue}deg) saturate(.55) brightness(1.04)`;
       ix.drawImage(src, 0, 0);
       const back = mk(), bx = back.getContext('2d');
-      bx.drawImage(img, 0, 0);
+      if (bsrc) {
+        if (k.hue) bx.filter = ix.filter;
+        bx.drawImage(bsrc, 0, 0, w, h);
+        bx.filter = 'none';
+        bx.globalCompositeOperation = 'destination-in';
+        bx.drawImage(img, 0, 0);
+      } else bx.drawImage(img, 0, 0);
       bx.globalCompositeOperation = 'source-atop';
-      bx.fillStyle = 'rgba(120,70,30,.24)'; bx.fillRect(0, 0, w, h);
+      bx.fillStyle = `rgba(120,70,30,${bsrc ? .07 : .1})`; bx.fillRect(0, 0, w, h);
       const sh = mk(), sx = sh.getContext('2d');
       sx.drawImage(img, 0, 0);
       sx.globalCompositeOperation = 'source-in';
