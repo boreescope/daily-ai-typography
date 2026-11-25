@@ -6,57 +6,185 @@
 <title>접기 — Sunday Laundry</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;900&family=Space+Mono:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@500;700&family=Space+Mono:wght@700&display=swap" rel="stylesheet">
 <style>
+  :root {
+    --navy: #1c2244; --navy2: #2c3568; --gold: #d9b45e; --gold2: #f6dfa0; --goldd: #6e5020;
+    --paper: #f7ecd2; --paper2: #e9d7ad; --ink: #3b2a1a; --wine: #7d2e3c;
+  }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; overflow: hidden; }
   body {
-    background: #cdbb9f;
-    color: #fff;
-    font-family: 'Noto Sans KR', sans-serif;
+    background:
+      radial-gradient(circle at 50% 50%, rgba(217,180,94,.10) 0 1.5px, transparent 2.5px) 0 0 / 26px 26px,
+      radial-gradient(circle at 50% 50%, rgba(217,180,94,.06) 0 4px, transparent 5px) 13px 13px / 26px 26px,
+      linear-gradient(180deg, #252c58, #141832);
+    color: var(--ink);
+    font-family: 'Gowun Batang', 'Noto Sans KR', serif;
     user-select: none;
   }
-  #cv { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  .home-btn, .snd {
-    position: fixed; top: 18px; z-index: 20;
-    padding: 7px 13px;
-    background: rgba(255,255,255,.16);
-    border: 1px solid rgba(255,255,255,.35);
-    color: rgba(255,255,255,.85);
-    font: 700 10px/1 'Space Mono', monospace;
-    letter-spacing: .14em; text-decoration: none;
-    cursor: pointer;
-    backdrop-filter: blur(6px);
+  #app {
+    position: fixed; inset: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 290px;
+    grid-template-rows: 50px minmax(0, 1fr) 150px;
+    gap: 14px 16px;
+    padding: 14px 18px 18px;
   }
-  .home-btn { left: 18px; }
-  .snd { right: 18px; }
-  .home-btn:hover, .snd:hover { background: rgba(255,255,255,.28); color: #fff; }
-  .bubble {
-    position: fixed; left: 34px; bottom: 60px; z-index: 21;
-    padding: 13px 20px;
-    background: #fffdf8; color: #3a2e24;
-    border-radius: 22px;
-    font: 500 18px/1.2 'Noto Sans KR', sans-serif;
-    box-shadow: 0 10px 30px rgba(80,45,15,.25);
-    transform-origin: 0 100%;
-    opacity: 0; transform: scale(.5);
-    transition: opacity .25s ease-out, transform .45s cubic-bezier(.3,1.6,.5,1);
+
+  /* gold frame with studs on the corners */
+  .frame {
+    position: relative;
+    border: 3px solid var(--gold);
+    border-radius: 6px;
+    box-shadow:
+      inset 0 0 0 2px var(--goldd), inset 0 0 0 4px var(--gold2),
+      0 0 0 2px #0c0f22, 0 10px 26px rgba(0,0,0,.45);
+  }
+  .frame::after {
+    content: ''; position: absolute; inset: -11px; z-index: 5; pointer-events: none;
+    --stud: radial-gradient(circle, #fff4c8 0 2px, #e3be63 2.5px 5px, #6b4c1a 5.5px 7px, transparent 7.5px);
+    background:
+      var(--stud) 0 0 / 18px 18px no-repeat, var(--stud) 100% 0 / 18px 18px no-repeat,
+      var(--stud) 0 100% / 18px 18px no-repeat, var(--stud) 100% 100% / 18px 18px no-repeat;
+  }
+
+  /* top bar */
+  .top { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; }
+  .home-btn, .snd {
+    padding: 8px 12px;
+    background: var(--navy); border: 2px solid var(--gold); border-radius: 4px;
+    color: var(--gold2);
+    font: 700 10px/1 'Space Mono', monospace; letter-spacing: .14em;
+    text-decoration: none; cursor: pointer;
+  }
+  .home-btn:hover, .snd:hover { background: var(--navy2); color: #fff; }
+  .plate {
+    height: 100%; display: flex; align-items: center; gap: 12px;
+    padding: 0 22px;
+    background: linear-gradient(180deg, var(--navy2), var(--navy));
+    color: var(--gold2);
+  }
+  .plate.title b { font-size: 21px; letter-spacing: .08em; }
+  .plate.title small { font: 700 9px/1 'Space Mono', monospace; letter-spacing: .24em; opacity: .7; }
+  .plate.clock { margin-left: auto; gap: 14px; font-size: 15px; }
+  .plate.clock b { font-size: 21px; color: #fff; min-width: 92px; text-align: right; }
+
+  /* play window */
+  .play { grid-column: 1; grid-row: 2; background: #3a2616; }
+  #cv {
+    position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px);
+    display: block; border-radius: 2px; touch-action: none;
+  }
+  .place {
+    position: absolute; left: 16px; top: 14px; z-index: 4;
+    padding: 5px 14px 6px;
+    background: rgba(28,34,68,.86); border: 1px solid var(--gold); border-radius: 3px;
+    color: var(--gold2); font-size: 14px; letter-spacing: .1em;
     pointer-events: none;
   }
-  .bubble::after {
-    content: ''; position: absolute; left: 18px; bottom: -14px;
-    border-top: 18px solid #fffdf8;
-    border-left: 4px solid transparent; border-right: 12px solid transparent;
+
+  /* right column */
+  .side { grid-column: 2; grid-row: 2 / 4; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+  .panel { background: linear-gradient(180deg, var(--paper), var(--paper2)); padding: 30px 16px 14px; }
+  .panel h3 {
+    position: absolute; left: 50%; top: -12px; transform: translateX(-50%);
+    padding: 4px 18px 5px; white-space: nowrap;
+    background: var(--wine); border: 2px solid var(--gold); border-radius: 3px;
+    color: var(--gold2); font-size: 14px; font-weight: 700; letter-spacing: .12em;
   }
-  .bubble.on { opacity: 1; transform: scale(1); }
-  body.preview .home-btn, body.preview .snd, body.preview .bubble { display: none; }
+  .stat { position: relative; display: grid; grid-template-columns: 74px 1fr 40px; align-items: center; gap: 8px; margin: 9px 0; font-size: 15px; }
+  .stat b { text-align: right; font-size: 16px; }
+  .bar { height: 13px; background: #3a2a1c; border: 1px solid var(--goldd); border-radius: 2px; overflow: hidden; }
+  .bar i {
+    display: block; height: 100%; width: 0;
+    background: repeating-linear-gradient(90deg, transparent 0 9px, rgba(0,0,0,.18) 9px 10px), linear-gradient(180deg, #f6c46b, #c8822e);
+    transition: width .6s ease-out;
+  }
+  #sMood i { background: repeating-linear-gradient(90deg, transparent 0 9px, rgba(0,0,0,.18) 9px 10px), linear-gradient(180deg, #f59aa6, #c4465a); }
+  #sLeft i { background: repeating-linear-gradient(90deg, transparent 0 9px, rgba(0,0,0,.18) 9px 10px), linear-gradient(180deg, #9fd0e8, #3f86b0); }
+  .pop {
+    position: absolute; right: 2px; top: -6px;
+    font: 700 15px/1 'Noto Sans KR', sans-serif; color: #2f7a3a;
+    animation: pop 1.3s ease-out forwards; pointer-events: none;
+  }
+  .pop.bad { color: #b0303f; }
+  @keyframes pop { from { opacity: 0; transform: translateY(6px); } 15% { opacity: 1; } to { opacity: 0; transform: translateY(-18px); } }
+
+  .shelf { flex: 1; min-height: 0; padding: 0; background: linear-gradient(180deg, #5b3b22, #3c2615); }
+  #sv { position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); display: block; }
+
+  .cmd { display: grid; gap: 8px; padding: 28px 14px 14px; }
+  .cmd button {
+    position: relative; padding: 9px 12px 9px 30px; text-align: left;
+    background: var(--navy); border: 2px solid var(--goldd); border-radius: 3px;
+    color: #f4ead6; font: 700 16px/1.2 'Gowun Batang', serif; letter-spacing: .06em;
+    cursor: pointer;
+  }
+  .cmd button::before { content: '▶'; position: absolute; left: 11px; top: 11px; font-size: 11px; color: var(--gold); opacity: 0; }
+  .cmd button:hover:not(:disabled) { background: var(--navy2); border-color: var(--gold); }
+  .cmd button:hover:not(:disabled)::before { opacity: 1; }
+  .cmd button:disabled { background: #2b3054; color: rgba(244,234,214,.32); cursor: default; }
+
+  /* dialog */
+  .dialog {
+    grid-column: 1; grid-row: 3;
+    display: flex; gap: 18px; padding: 12px 22px 12px 12px;
+    background: linear-gradient(180deg, rgba(44,53,104,.97), rgba(24,29,62,.97));
+    color: #fbf3e2;
+  }
+  .portrait {
+    position: relative; flex: none; width: 112px; height: 100%;
+    border: 2px solid var(--gold); border-radius: 3px; overflow: hidden;
+    background:
+      radial-gradient(ellipse 30% 26% at 50% 40%, #f3d2b4 0 96%, transparent 100%),
+      radial-gradient(ellipse 38% 34% at 50% 34%, #7a4a2c 0 96%, transparent 100%),
+      radial-gradient(ellipse 62% 40% at 50% 104%, #f4ead2 0 96%, transparent 100%),
+      linear-gradient(180deg, #f6d9c4, #e8c0a8);
+  }
+  .portrait img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; display: block; }
+  .talk .portrait img { animation: bob .28s ease-in-out infinite alternate; }
+  @keyframes bob { to { transform: translateY(-2px); } }
+  .say { flex: 1; display: flex; flex-direction: column; padding-top: 6px; }
+  .name { align-self: flex-start; margin-bottom: 8px; padding: 2px 14px 3px; background: var(--wine); border: 1px solid var(--gold); border-radius: 2px; color: var(--gold2); font-size: 14px; letter-spacing: .2em; }
+  #msg { font-size: 21px; line-height: 1.55; text-shadow: 0 1px 0 rgba(0,0,0,.4); }
+  .next { position: absolute; right: 18px; bottom: 12px; color: var(--gold); font-size: 13px; opacity: 0; }
+  .done .next { animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 1; } }
+
+  body.preview .home-btn, body.preview .snd { visibility: hidden; }
 </style>
 </head>
 <body>
-<canvas id="cv"></canvas>
-<a class="home-btn" href="../index.html">← INDEX</a>
-<button class="snd" id="snd">SOUND ON</button>
-<div class="bubble" id="bubble"></div>
+<div id="app">
+  <header class="top">
+    <a class="home-btn" href="../index.html">← INDEX</a>
+    <div class="plate title frame"><b>일요일의 빨래</b><small>SUNDAY LAUNDRY</small></div>
+    <div class="plate clock frame"><span>11월 23일 (일)</span><b id="time">오후 2:00</b></div>
+    <button class="snd" id="snd">SOUND ON</button>
+  </header>
+  <main class="play frame"><canvas id="cv"></canvas><div class="place">거실 · 카펫 위</div></main>
+  <aside class="side">
+    <section class="panel frame">
+      <h3>오늘의 상태</h3>
+      <div class="stat" id="sNeat"><span>꼼꼼함</span><div class="bar"><i></i></div><b>0</b></div>
+      <div class="stat" id="sLeft"><span>남은 빨래</span><div class="bar"><i></i></div><b>23</b></div>
+      <div class="stat" id="sMood"><span>엄마 기분</span><div class="bar"><i></i></div><b>70</b></div>
+    </section>
+    <section class="panel shelf frame"><h3>갠 빨래</h3><canvas id="sv"></canvas></section>
+    <section class="panel cmd frame">
+      <h3>무엇을 할까</h3>
+      <button id="cFlip">뒤집기</button>
+      <button id="cReset">다시 펴기</button>
+      <button id="cDone">다 갰어</button>
+    </section>
+  </aside>
+  <footer class="dialog frame" id="dlg">
+    <div class="portrait"><img src="mom.webp" alt="" onerror="this.remove()"></div>
+    <div class="say"><span class="name">엄마</span><div id="msg"></div></div>
+    <span class="next">▼</span>
+  </footer>
+</div>
 <script>
 const $ = id => document.getElementById(id);
 const PREVIEW = new URLSearchParams(location.search).has('preview');
@@ -245,11 +373,176 @@ function snapshot(K, layers, cx, cy, angle, w, h) {
   return { cv: c, dark: d, w: cw, h: ch };
 }
 
+/* ---------- cloth: a verlet sheet for lifting and dropping ---------- */
+// world: x right, y down the floor, z up. screen = (x, y - z * TILT)
+const TILT = .55, GRAV = 2300;
+const garmentScale = K => K.size * Math.min(W, H * 1.15) / Math.max(K.w, K.h);
+const opaque = (K, u, v) => K.alpha[Math.min(K.h - 1, v | 0) * K.w + Math.min(K.w - 1, u | 0)] > 110;
+
+function makeCloth(K, at, rot) {
+  const s = garmentScale(K), long = Math.max(K.w, K.h), N = 13;
+  const cols = Math.max(4, Math.round(N * K.w / long)), rows = Math.max(4, Math.round(N * K.h / long));
+  const c = Math.cos(rot), sn = Math.sin(rot), pts = [];
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
+    const u = i / cols * K.w, v = j / rows * K.h;
+    const lx = (u - K.w / 2) * s * .45, ly = (v - K.h / 2) * s * .45;
+    const x = at[0] + lx * c - ly * sn, y = at[1] + lx * sn + ly * c, z = rand(0, 8);
+    pts.push({ x, y, z, px: x, py: y, pz: z, u, v });
+  }
+  const id = (i, j) => j * (cols + 1) + i, cons = [];
+  const add = (a, b, k) => cons.push([a, b, Math.hypot(pts[a].u - pts[b].u, pts[a].v - pts[b].v) * s, k]);
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
+    if (i < cols) add(id(i, j), id(i + 1, j), 1);
+    if (j < rows) add(id(i, j), id(i, j + 1), 1);
+    if (i < cols && j < rows) { add(id(i, j), id(i + 1, j + 1), .6); add(id(i + 1, j), id(i, j + 1), .6); }
+    if (i < cols - 1) add(id(i, j), id(i + 2, j), .1);
+    if (j < rows - 1) add(id(i, j), id(i, j + 2), .1);
+  }
+  const cells = [];
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const a = id(i, j), b = id(i + 1, j), cc = id(i + 1, j + 1), d = id(i, j + 1);
+    const u0 = pts[a].u, v0 = pts[a].v, u1 = pts[cc].u, v1 = pts[cc].v;
+    let hit = false;
+    for (const [fu, fv] of [[.15, .15], [.85, .15], [.5, .5], [.15, .85], [.85, .85]])
+      if (opaque(K, lerp(u0, u1, fu), lerp(v0, v1, fv))) { hit = true; break; }
+    if (hit) cells.push([a, b, cc, d]);
+  }
+  // hold it the way people do: high up, a little off-center (a shoulder, a corner)
+  let grab = 0, best = 1e9;
+  pts.forEach((p, k) => {
+    if (!opaque(K, p.u, p.v)) return;
+    const sc = p.v / K.h * 3 + Math.abs(p.u / K.w - .3);
+    if (sc < best) { best = sc; grab = k; }
+  });
+  let L = 0;
+  for (const cl of cells) for (const k of cl) L = Math.max(L, Math.hypot(pts[k].u - pts[grab].u, pts[k].v - pts[grab].v) * s);
+  const g = pts[grab];
+  return { K, s, cols, rows, pts, cons, cells, grab, zLift: L * .92 + 30, from: [g.x, g.y], target: [g.x, g.y], t0: now, held: true };
+}
+
+function stepCloth(C, dt) {
+  const age = now - C.t0, rs = lerp(.45, 1, ease(age / .45));
+  const damp = C.held ? .986 : .978, gz = GRAV * dt * dt, P = C.pts, pin = C.held ? C.grab : -1;
+  for (const p of P) {
+    const vx = (p.x - p.px) * damp, vy = (p.y - p.py) * damp, vz = (p.z - p.pz) * damp;
+    p.px = p.x; p.py = p.y; p.pz = p.z;
+    p.x += vx; p.y += vy; p.z += vz - gz;
+  }
+  if (pin >= 0) {
+    const g = P[pin], up = ease(age / .32), z = C.zLift * up;
+    g.x = lerp(C.from[0], C.target[0], up);
+    g.y = lerp(C.from[1], C.target[1] + C.zLift * TILT, up);
+    g.z = z;
+  }
+  for (let it = 0; it < 12; it++) {
+    for (const [a, b, r, k] of C.cons) {
+      const A = P[a], B = P[b], wa = a === pin ? 0 : 1, wb = b === pin ? 0 : 1;
+      const dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+      const f = (d - r * rs) / d * k / (wa + wb);
+      A.x += dx * f * wa; A.y += dy * f * wa; A.z += dz * f * wa;
+      B.x -= dx * f * wb; B.y -= dy * f * wb; B.z -= dz * f * wb;
+    }
+    for (const p of P) if (p.z < 0) p.z = 0;
+  }
+  // the carpet grabs whatever touches it
+  for (const p of P) if (p.z < .5) { p.px = lerp(p.px, p.x, .55); p.py = lerp(p.py, p.y, .55); p.pz = p.z; }
+}
+
+// draw one textured triangle: P = screen points, T = texture points
+function texTri(c, img, P0, P1, P2, T0, T1, T2, dark) {
+  const mx = (P0[0] + P1[0] + P2[0]) / 3, my = (P0[1] + P1[1] + P2[1]) / 3;
+  const ex = p => { const dx = p[0] - mx, dy = p[1] - my, l = Math.hypot(dx, dy) || 1; return [p[0] + dx / l * .8, p[1] + dy / l * .8]; };
+  const du1 = T1[0] - T0[0], dv1 = T1[1] - T0[1], du2 = T2[0] - T0[0], dv2 = T2[1] - T0[1], det = du1 * dv2 - du2 * dv1;
+  if (Math.abs(det) < 1e-6) return;
+  const dx1 = P1[0] - P0[0], dy1 = P1[1] - P0[1], dx2 = P2[0] - P0[0], dy2 = P2[1] - P0[1];
+  const a = (dx1 * dv2 - dx2 * dv1) / det, b = (dy1 * dv2 - dy2 * dv1) / det;
+  const cc = (dx2 * du1 - dx1 * du2) / det, d = (dy2 * du1 - dy1 * du2) / det;
+  const e = P0[0] - a * T0[0] - cc * T0[1], f = P0[1] - b * T0[0] - d * T0[1];
+  const q0 = ex(P0), q1 = ex(P1), q2 = ex(P2);
+  c.save();
+  c.beginPath(); c.moveTo(q0[0], q0[1]); c.lineTo(q1[0], q1[1]); c.lineTo(q2[0], q2[1]); c.closePath(); c.clip();
+  c.save(); c.transform(a, b, cc, d, e, f);
+  const x0 = Math.max(0, Math.min(T0[0], T1[0], T2[0]) - 2), y0 = Math.max(0, Math.min(T0[1], T1[1], T2[1]) - 2);
+  const x1 = Math.min(img.width, Math.max(T0[0], T1[0], T2[0]) + 2), y1 = Math.min(img.height, Math.max(T0[1], T1[1], T2[1]) + 2);
+  if (x1 > x0 && y1 > y0) c.drawImage(img, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+  c.restore();
+  if (dark > .01) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = `rgba(45,24,10,${dark})`; c.fill(); }
+  c.restore();
+}
+
+const LIGHT = (() => { const v = [-.35, -.45, 1], l = Math.hypot(...v); return v.map(x => x / l); })();
+function drawCloth(C) {
+  const K = C.K, P = C.pts, scr = p => [p.x, p.y - p.z * TILT];
+  let zs = 0;
+  for (const p of P) zs += p.z;
+  const hz = zs / P.length, lift = clamp(hz / (C.zLift * .5), 0, 1);
+  // shadow on the carpet, softer and lighter the higher the sheet is
+  ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.filter = `blur(${4 + lift * 10}px)`; ctx.fillStyle = `rgba(55,28,10,${.3 - lift * .14})`;
+  ctx.beginPath();
+  for (const cl of C.cells) {
+    const q = cl.map(k => [P[k].x + P[k].z * .12, P[k].y + P[k].z * .04]);
+    const ar = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]);
+    if (ar < 0) q.reverse();
+    q.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
+  }
+  ctx.fill(); ctx.restore();
+
+  // far to near: depth along the view ray (0, TILT, 1)
+  const order = C.cells.map(cl => {
+    let dz = 0;
+    for (const k of cl) dz += P[k].z + P[k].y * TILT;
+    return [dz, cl];
+  }).sort((a, b) => a[0] - b[0]);
+  gx.setTransform(1, 0, 0, 1, 0, 0); gx.clearRect(0, 0, gcv.width, gcv.height);
+  gx.save(); gx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (const [, cl] of order) {
+    for (const tri of [[cl[0], cl[1], cl[2]], [cl[0], cl[2], cl[3]]]) {
+      const [A, B, D] = tri.map(k => P[k]), sa = scr(A), sb = scr(B), sd = scr(D);
+      const area = (sb[0] - sa[0]) * (sd[1] - sa[1]) - (sd[0] - sa[0]) * (sb[1] - sa[1]);
+      const ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, vx = D.x - A.x, vy = D.y - A.y, vz = D.z - A.z;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, nl = Math.hypot(nx, ny, nz) || 1;
+      const lit = Math.abs(nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]) / nl;
+      texTri(gx, area < 0 ? K.back : K.img, sa, sb, sd, [A.u, A.v], [B.u, B.v], [D.u, D.v], clamp((LIGHT[2] - lit) * .32, 0, .22));
+    }
+  }
+  gx.restore();
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(gcv, 0, 0); ctx.restore();
+}
+
+// after the drop: wait for it to settle, then smooth it flat on the carpet
+function settleCloth(C) {
+  if (C.flat) {
+    const t = ease((now - C.flat.t0) / .6);
+    C.pts.forEach((p, i) => { const a = C.flat.from[i], b = C.flat.to[i]; p.x = lerp(a[0], b[0], t); p.y = lerp(a[1], b[1], t); p.z = a[2] * (1 - t); });
+    if (t >= 1) {
+      active = C.flat.g; active.born = now; active.hinted = false;
+      cloth = null; Snd.swish(.4);
+    }
+    return;
+  }
+  let v = 0;
+  for (const p of C.pts) v = Math.max(v, Math.abs(p.x - p.px) + Math.abs(p.y - p.py) + Math.abs(p.z - p.pz));
+  if ((now - C.rel > .6 && v < .7) || now - C.rel > 2) {
+    let sx = 0, sy = 0, n = 0;
+    for (const cl of C.cells) for (const k of cl) { sx += C.pts[k].x; sy += C.pts[k].y; n++; }
+    const K = C.K, s = garmentScale(K), hw = K.w * s / 2 + 14, hh = K.h * s / 2 + 14;
+    const pr = PILE().x + Math.min(W, H) * .2;
+    let cx = sx / n, cy = sy / n;
+    if (cx - hw * .6 < pr) cx = pr + hw * .6;
+    cx = clamp(cx, hw, Math.max(hw, W - hw)); cy = clamp(cy, hh, Math.max(hh, H - hh));
+    const g = newGarment(K, cx, cy), M = g.layers[0].M;
+    C.flat = { t0: now, g, from: C.pts.map(p => [p.x, p.y, p.z]), to: C.pts.map(p => apply(M, [p.u, p.v])) };
+    Snd.swish(.7);
+  }
+}
+
 /* ---------- scene ---------- */
-let kinds = [], pile = [], stack = [], active = null, drag = null, now = 0;
-const PILE = () => ({ x: W * .17, y: H * .6 });
-const STACK = () => ({ x: W * .83, y: H * .66 });
-const CENTER = () => ({ x: W * .5, y: H * .5 });
+const sv = $('sv'), sx = sv.getContext('2d');
+let SW = 0, SH = 0;
+let kinds = [], pile = [], stack = [], active = null, cloth = null, drag = null, now = 0;
+const PILE = () => ({ x: W * .19, y: H * .6 });
+const CENTER = () => ({ x: W * .6, y: H * .5 });
 
 function crumple(K) {
   const g = newGarment(K, 0, 0);
@@ -264,12 +557,11 @@ function crumple(K) {
   return snapshot(K, layers, fp.cx, fp.cy, 0, fp.w, fp.h);
 }
 function buildPile() {
-  pile = kinds.map((K, i) => {
-    return { K, snap: crumple(K), r: rand(-1.2, 1.2), s: .54 };
-  });
+  pile = kinds.map(K => ({ K, snap: crumple(K), r: rand(-1.2, 1.2), s: .54 }));
   for (let i = pile.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [pile[i], pile[j]] = [pile[j], pile[i]]; }
   placePile();
 }
+let pileDirty = true;
 function placePile() {
   const R = Math.min(W, H) * .17, n = pile.length;
   pile.forEach((it, i) => {
@@ -278,15 +570,14 @@ function placePile() {
   });
   pileDirty = true;
 }
-let pileDirty = true;
 const pcv = document.createElement('canvas'), px = pcv.getContext('2d');
 
 function drawFloor() {
   const iw = floorImg.width || 1, ih = floorImg.height || 1, s = Math.max(W / iw, H / ih);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (floorImg.complete && floorImg.width) ctx.drawImage(floorImg, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
-  const v = ctx.createRadialGradient(W * .5, H * .5, Math.min(W, H) * .3, W * .5, H * .5, Math.max(W, H) * .75);
-  v.addColorStop(0, 'rgba(60,30,10,0)'); v.addColorStop(1, 'rgba(60,30,10,.35)');
+  const v = ctx.createRadialGradient(W * .55, H * .4, Math.min(W, H) * .25, W * .5, H * .5, Math.max(W, H) * .75);
+  v.addColorStop(0, 'rgba(255,220,160,.08)'); v.addColorStop(1, 'rgba(50,25,8,.4)');
   ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
 }
 function shadowOn(c, blur, oy, a = .3) {
@@ -299,9 +590,9 @@ function drawPile() {
     const p = PILE(); pileDirty = false;
     px.setTransform(1, 0, 0, 1, 0, 0); px.clearRect(0, 0, pcv.width, pcv.height);
     pile.forEach(it => {
-      const sn = it.snap, s = it.s;
+      const sn = it.snap;
       px.save(); px.setTransform(dpr, 0, 0, dpr, 0, 0);
-      px.translate(p.x + it.ox, p.y + it.oy); px.rotate(it.r); px.scale(s, s);
+      px.translate(p.x + it.ox, p.y + it.oy); px.rotate(it.r); px.scale(it.s, it.s);
       shadowOn(px, 10, 4, .32);
       px.drawImage(sn.cv, -sn.w / 2, -sn.h / 2, sn.w, sn.h);
       px.restore();
@@ -310,59 +601,73 @@ function drawPile() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(pcv, 0, 0);
 }
 
-function drawStack() {
-  const b = STACK();
-  stack.forEach((it, i) => {
-    let x = b.x + it.dx, y = b.y - i * 8, r = it.r, a = 1;
-    if (it.anim) {
-      const t = ease((now - it.anim.t0) / .8);
-      x = lerp(it.anim.x, x, t); y = lerp(it.anim.y, y, t) - Math.sin(t * Math.PI) * 40; r = lerp(it.anim.r, r, t);
-      if (t >= 1) it.anim = null;
-    }
-    const sn = it.snap, s = it.s;
+// a folded piece slides out of the room to the right, then drops onto the shelf
+const FLY = .5;
+function drawFlying() {
+  for (const it of stack) {
+    const t = (now - it.t0) / FLY;
+    if (t >= 1) continue;
+    const k = t * t, f = it.from, sn = it.snap;
+    const x = lerp(f.x, W + sn.w * .6, k), y = lerp(f.y, f.y - 30, k) - Math.sin(t * Math.PI) * 40, r = lerp(f.r, 0, k);
     ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.translate(x, y); ctx.rotate(r); ctx.scale(s, s);
-    if (i === 0) shadowOn(ctx, 16, 6, .34);
-    ctx.globalAlpha = .55 * a; ctx.drawImage(sn.dark, -sn.w / 2, -sn.h / 2 + 6, sn.w, sn.h);
-    shadowOff(ctx); ctx.globalAlpha = a;
+    ctx.translate(x, y); ctx.rotate(r);
+    shadowOn(ctx, 18, 10, .3);
     ctx.drawImage(sn.cv, -sn.w / 2, -sn.h / 2, sn.w, sn.h);
     ctx.restore();
+  }
+}
+function drawShelf() {
+  sx.setTransform(1, 0, 0, 1, 0, 0); sx.clearRect(0, 0, sv.width, sv.height);
+  sx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const base = SH - 34, gap = Math.min(9, (SH - 110) / Math.max(1, stack.length));
+  sx.fillStyle = '#2a170b'; sx.fillRect(10, base + 14, SW - 20, 4);
+  const wood = sx.createLinearGradient(0, base + 18, 0, base + 30);
+  wood.addColorStop(0, '#a8784a'); wood.addColorStop(1, '#6b4426');
+  sx.fillStyle = wood; sx.fillRect(10, base + 18, SW - 20, 12);
+  stack.forEach((it, i) => {
+    const t = (now - it.t0 - FLY) / .45;
+    if (t < 0) return;
+    const sn = it.snap, s = Math.min(.8, SW * .64 / sn.w), ty = base - i * gap - sn.h * s * .3;
+    const k = clamp(t, 0, 1), y = k < 1 ? lerp(-sn.h * s, ty, 1 - Math.pow(1 - k, 3)) : ty;
+    sx.save(); sx.translate(SW / 2 + it.dx, y); sx.rotate(it.r); sx.scale(s, s);
+    if (i === 0) shadowOn(sx, 12, 5, .45);
+    sx.globalAlpha = .55; sx.drawImage(sn.dark, -sn.w / 2, -sn.h / 2 + 6, sn.w, sn.h);
+    shadowOff(sx); sx.globalAlpha = 1;
+    sx.drawImage(sn.cv, -sn.w / 2, -sn.h / 2, sn.w, sn.h);
+    sx.restore();
   });
 }
 
 function drawActive() {
   if (!active) return;
   const g = active, layers = drag && drag.preview ? drag.preview : g.layers;
-  let T = [1, 0, 0, 1, 0, 0], alpha = 1;
-  if (g.spread) {
-    const t = ease((now - g.spread.t0) / .75), f = g.spread, c = CENTER();
-    const s = lerp(f.s, 1, t), r = lerp(f.r, 0, t), x = lerp(f.x, c.x, t), y = lerp(f.y, c.y, t) - Math.sin(t * Math.PI) * 30;
-    const cs = Math.cos(r) * s, sn = Math.sin(r) * s;
-    T = mul([cs, sn, -sn, cs, x, y], [1, 0, 0, 1, -c.x, -c.y]);
-    if (t >= 1) g.spread = null;
-  }
-  let drawn = layers;
+  let T = [1, 0, 0, 1, 0, 0], drawn = layers;
   if (g.flip) {
-    const t = clamp((now - g.flip.t0) / .5, 0, 1), sx = Math.max(.02, Math.abs(Math.cos(Math.PI * ease(t))));
+    const t = clamp((now - g.flip.t0) / .5, 0, 1), fx = Math.max(.02, Math.abs(Math.cos(Math.PI * ease(t))));
     const cx = g.flip.cx, cy = g.flip.cy, up = Math.sin(Math.PI * t) * 26;
-    T = mul(T, [sx, 0, 0, 1 + .04 * Math.sin(Math.PI * t), cx - sx * cx, -up - .04 * Math.sin(Math.PI * t) * cy]);
+    T = [fx, 0, 0, 1 + .04 * Math.sin(Math.PI * t), cx - fx * cx, -up - .04 * Math.sin(Math.PI * t) * cy];
     if (ease(t) < .5) drawn = g.flip.from;
     if (t >= 1) g.flip = null;
   }
   gx.setTransform(1, 0, 0, 1, 0, 0); gx.clearRect(0, 0, gcv.width, gcv.height);
   const lift = drag && drag.preview ? 1 : clamp(1 - (now - (g.settle || -9)) / .25, 0, 1);
   renderLayers(gx, g.kind, drawn, mul([dpr, 0, 0, dpr, 0, 0], T), lift);
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = alpha;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
   shadowOn(ctx, 16, 5, .3); ctx.drawImage(gcv, 0, 0); ctx.restore();
 }
 
-/* ---------- the person in the room ---------- */
-let bubbleT = 0, sayUntil = 0;
+/* ---------- dialog, status, clock ---------- */
+let typeT = 0, sayUntil = 0;
 function say(text, dur = 2.8, force = false) {
   if (PREVIEW || (!force && now < sayUntil - dur + 1.2)) return;
-  const b = $('bubble'); b.textContent = text; b.classList.add('on');
-  sayUntil = now + dur; clearTimeout(bubbleT);
-  bubbleT = setTimeout(() => b.classList.remove('on'), dur * 1000);
+  sayUntil = now + dur;
+  const el = $('msg'), box = $('dlg');
+  clearInterval(typeT); el.textContent = ''; box.classList.remove('done'); box.classList.add('talk');
+  let i = 0;
+  typeT = setInterval(() => {
+    el.textContent = text.slice(0, ++i);
+    if (i >= text.length) { clearInterval(typeT); box.classList.remove('talk'); box.classList.add('done'); }
+  }, 55);
 }
 const pickLine = a => a[(Math.random() * a.length) | 0];
 const LINES = {
@@ -370,11 +675,36 @@ const LINES = {
   neat: ['오, 잘 개네', '각 잡혔다', '그렇지 그렇지'],
   stackNeat: ['반듯하다~', '가게에 파는 것 같아', '이건 내가 한 것보다 낫네'],
   stackMid: ['음, 이 정도면 됐어', '입을 땐 어차피 펴니까'],
-  stackBad: ['탑이 기울어진다…', '이건 다시 개야 될 것 같은데 ㅋㅋ', '그렇게 쌓으면 넘어가~'],
+  stackBad: ['선반이 기울어진다…', '이건 다시 개야 될 것 같은데 ㅋㅋ', '그렇게 쌓으면 넘어가~'],
 };
 
+const ST = { mood: 70, min: 14 * 60, shown: {} };
+function setStat(id, val, max) {
+  const row = $(id), v = Math.round(val), old = ST.shown[id];
+  row.querySelector('i').style.width = clamp(val / max, 0, 1) * 100 + '%';
+  row.querySelector('b').textContent = v;
+  if (!PREVIEW && old !== undefined && old !== v && id !== 'sLeft') {
+    const p = document.createElement('span'), d = v - old;
+    p.className = 'pop' + (d < 0 ? ' bad' : ''); p.textContent = (d > 0 ? '+' : '') + d;
+    row.appendChild(p); setTimeout(() => p.remove(), 1300);
+  }
+  ST.shown[id] = v;
+}
+function updateStats() {
+  const neat = stack.length ? stack.reduce((a, b) => a + b.neat, 0) / stack.length * 100 : 0;
+  setStat('sNeat', neat, 100);
+  setStat('sLeft', pile.length + (active || cloth ? 1 : 0), kinds.length || 23);
+  setStat('sMood', ST.mood, 100);
+}
+function mood(d) { ST.mood = clamp(ST.mood + d, 0, 100); updateStats(); }
+function tick(m) {
+  ST.min += m;
+  const h = Math.floor(ST.min / 60) % 24, mm = ST.min % 60;
+  $('time').textContent = `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(mm).padStart(2, '0')}`;
+}
+
 /* ---------- interaction ---------- */
-const ptr = e => [e.clientX, e.clientY];
+const ptr = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 function hitCloth(g, p) {
   for (let i = g.layers.length - 1; i >= 0; i--) {
     const l = g.layers[i];
@@ -395,20 +725,24 @@ function snapQ(P, Q) {
   if (Math.abs(a - s) > 4 * Math.PI / 180) return Q;
   return [P[0] + Math.cos(s) * L, P[1] + Math.sin(s) * L];
 }
+const idle = () => active && !active.flip && !active.finishAt && !drag;
 
-function pick() {
-  const it = pile.pop(), c = CENTER(), p = PILE(); pileDirty = true;
-  active = newGarment(it.K, c.x, c.y);
-  active.spread = { t0: now, x: p.x + it.ox, y: p.y + it.oy, r: it.r, s: it.s * .75 };
-  active.born = now; active.hinted = false;
-  Snd.swish(.6);
+function pick(p) {
+  const it = pile.pop(), b = PILE(); pileDirty = true;
+  cloth = makeCloth(it.K, [b.x + it.ox, b.y + it.oy], it.r);
+  cloth.target = p;
+  tick(1); updateStats(); Snd.swish(.6);
+}
+function release() {
+  if (!cloth || !cloth.held) return;
+  cloth.held = false; cloth.rel = now; Snd.swish(.5);
 }
 function commitFold(g, res) {
   g.layers = res.layers; g.folds++; g.settle = now; g.lastFold = now;
   const dev = devOf(res.n); g.devs.push(dev);
-  Snd.swish(1);
+  Snd.swish(1); tick(2);
   const fp = footprint(g), ratio = fp.count / g.area0;
-  if (dev > 6) say(pickLine(LINES.crooked));
+  if (dev > 6) { say(pickLine(LINES.crooked)); mood(-2); }
   else if (Math.random() < .35) say(pickLine(LINES.neat));
   if (ratio <= (g.kind.goal || .34) || g.folds >= 6) g.finishAt = now + .9;
 }
@@ -426,6 +760,12 @@ function flipOver(g) {
   Snd.swish(.8);
   if (g.flipped === 1 && Math.random() < .5) say(pickLine(['뒤집어서 개는 거야? 오~', '뒷면부터 접는 게 정석이지']));
 }
+function unfold(g) {
+  const fp = footprint(g, g.layers.slice(0, 1));
+  active = newGarment(g.kind, clamp(fp.cx, 0, W), clamp(fp.cy, 0, H));
+  active.born = now; active.hinted = true;
+  Snd.swish(.7); say(pickLine(['처음부터 다시~', '다시 펴서 해 봐']), 2.4, true);
+}
 function finish(g) {
   const fp = footprint(g);
   let ang = fp.angle, w = fp.w, h = fp.h;
@@ -433,55 +773,79 @@ function finish(g) {
   const avgDev = g.devs.reduce((a, b) => a + b, 0) / Math.max(1, g.devs.length);
   const neat = clamp((fp.fill - .72) / .22, 0, 1) * clamp(1 - avgDev / 14, 0, 1);
   const snap = snapshot(g.kind, g.layers, fp.cx, fp.cy, ang, w, h);
-  const s = Math.min(1, Math.min(W, H) * .3 / snap.w), prev = stack[stack.length - 1];
-  const lean = prev ? prev.dx * (1 - neat) * .6 : 0;
+  const prev = stack[stack.length - 1], lean = prev ? prev.dx * (1 - neat) * .6 : 0;
   stack.push({
-    snap, s, neat,
-    dx: lean + (1 - neat) * rand(-26, 26) + rand(-2, 2),
-    r: (1 - neat) * rand(-.35, .35) + rand(-.02, .02),
-    anim: { t0: now, x: fp.cx, y: fp.cy, r: ang },
+    snap, neat, t0: now, from: { x: fp.cx, y: fp.cy, r: ang },
+    dx: lean + (1 - neat) * rand(-18, 18) + rand(-1.5, 1.5),
+    r: (1 - neat) * rand(-.3, .3) + rand(-.02, .02),
   });
   active = null;
-  Snd.swish(.5);
+  Snd.swish(.5); tick(3);
   setTimeout(() => {
+    updateStats();
+    mood(neat > .7 ? 6 : neat > .35 ? 2 : -4);
     say(pickLine(neat > .7 ? LINES.stackNeat : neat > .35 ? LINES.stackMid : stack.length > 1 ? LINES.stackBad : LINES.crooked), 2.8, true);
     if (!pile.length) setTimeout(allDone, 3200);
-  }, 900);
+  }, 950);
 }
 function allDone() {
-  say('다 갰다! 커피 마실까?', 3.4, true);
+  say('다 갰다! 커피 마실까?', 3.4, true); mood(10);
   setTimeout(() => {
-    stack = []; buildPile();
+    stack = []; buildPile(); updateStats();
     say('아 맞다, 건조대에 또 있었어', 3, true);
   }, 7000);
 }
 
 cv.addEventListener('pointerdown', e => {
   const p = ptr(e);
-  if (active && !active.spread && !active.flip && !active.finishAt) {
+  if (cloth) return;
+  if (idle()) {
     if (hitCloth(active, p)) { drag = { P: p, preview: null, res: null }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; }
-  } else if (!active && overPile(p)) pick();
+  } else if (!active && overPile(p)) {
+    pick(p); cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing';
+  }
 });
 cv.addEventListener('pointermove', e => {
   const p = ptr(e);
+  if (cloth && cloth.held) { cloth.target = p; return; }
   if (drag) {
     const Q = snapQ(drag.P, p), res = Math.hypot(Q[0] - drag.P[0], Q[1] - drag.P[1]) > 10 ? fold(active.layers, drag.P, Q) : null;
     drag.res = res; drag.preview = res ? res.layers : null;
     return;
   }
-  cv.style.cursor = active && !active.spread && hitCloth(active, p) ? 'grab' : !active && overPile(p) ? 'pointer' : 'default';
+  cv.style.cursor = idle() && hitCloth(active, p) ? 'grab' : !active && !cloth && overPile(p) ? 'grab' : 'default';
 });
 cv.addEventListener('dblclick', e => {
   const p = ptr(e);
-  if (active && !active.spread && !active.flip && !active.finishAt && hitCloth(active, p)) { drag = null; flipOver(active); }
+  if (active && !active.flip && !active.finishAt && hitCloth(active, p)) { drag = null; flipOver(active); }
 });
 const endDrag = () => {
+  if (cloth && cloth.held) {
+    // a quick click still gets a short lift before it falls
+    if (now - cloth.t0 < .4) cloth.releaseAt = cloth.t0 + .4; else release();
+    cv.style.cursor = 'default';
+    return;
+  }
   if (!drag) return;
   if (drag.res) commitFold(active, drag.res);
   drag = null; cv.style.cursor = 'grab';
 };
 cv.addEventListener('pointerup', endDrag);
-cv.addEventListener('pointercancel', () => { drag = null; });
+cv.addEventListener('pointercancel', () => { drag = null; release(); });
+
+$('cFlip').addEventListener('click', () => { if (idle()) flipOver(active); });
+$('cReset').addEventListener('click', () => { if (idle() && active.folds) unfold(active); });
+$('cDone').addEventListener('click', () => {
+  if (!idle()) return;
+  if (!active.folds) say('아직 하나도 안 접었는데?', 2.4, true);
+  else finish(active);
+});
+function syncButtons() {
+  const ok = !!idle();
+  $('cFlip').disabled = !ok;
+  $('cReset').disabled = !(ok && active.folds);
+  $('cDone').disabled = !ok;
+}
 
 /* ---------- sound: soft cloth swishes ---------- */
 const Snd = {
@@ -511,20 +875,31 @@ $('snd').addEventListener('click', () => Snd.toggle());
 
 /* ---------- loop ---------- */
 function resize() {
-  dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  dpr = Math.min(2, devicePixelRatio || 1);
+  W = cv.clientWidth; H = cv.clientHeight; SW = sv.clientWidth; SH = sv.clientHeight;
   cv.width = gcv.width = pcv.width = W * dpr; cv.height = gcv.height = pcv.height = H * dpr;
+  sv.width = SW * dpr; sv.height = SH * dpr;
   if (pile.length) placePile();
 }
-let t0 = performance.now(), last = t0, ready = false, flipTold = false;
+let t0 = performance.now(), ready = false, flipTold = false, liftTold = false;
 function frame(ms) {
-  last = ms; now = (ms - t0) / 1000;
+  now = (ms - t0) / 1000;
   drawFloor();
   if (ready) {
-    drawStack(); drawPile(); drawActive();
+    drawPile(); drawActive();
+    if (cloth) {
+      if (cloth.releaseAt && now >= cloth.releaseAt) release();
+      if (PREVIEW) { const a = now * 1.3; cloth.target = [W * .52 + Math.cos(a) * 26, H * .3 + Math.sin(a * 2) * 8]; }
+      stepCloth(cloth, 1 / 60);
+      if (!cloth.held) settleCloth(cloth);
+      if (cloth) drawCloth(cloth);
+      if (cloth && cloth.held && !liftTold && now - cloth.t0 > 1.4) { liftTold = true; say('살살 털어서 바닥에 내려놔~', 3, true); }
+    }
+    drawFlying(); drawShelf(); syncButtons();
     const g = active;
     if (g && g.finishAt && now > g.finishAt) finish(g);
-    else if (g && !g.folds && !g.hinted && !drag && now - g.born > 8) {
-      g.hinted = true; say('끝을 잡고 반대쪽으로 끌어당겨 봐', 3.2, true);
+    else if (g && !g.folds && !g.hinted && !drag && now - g.born > 7) {
+      g.hinted = true; say('옷 끝을 잡고 반대쪽으로 끌어당겨 봐', 3.2, true);
     } else if (g && g.folds && !g.flipHint && !flipTold && !drag && now - g.lastFold > 6) {
       g.flipHint = flipTold = true; say('뒤집고 싶으면 옷을 두 번 톡톡 눌러', 3.2, true);
     }
@@ -538,26 +913,28 @@ function halfFold(g, axis, sign = 1, tilt = 0) {
   const Q = [fp.cx + (u[0] * Math.cos(tilt) - u[1] * Math.sin(tilt)) * r * sign, fp.cy + (u[1] * Math.cos(tilt) + u[0] * Math.sin(tilt)) * r * sign];
   return fold(g.layers, P, Q);
 }
-addEventListener('resize', resize);
+new ResizeObserver(resize).observe(cv);
 resize();
 Promise.all(KINDS.map(loadKind)).then(() => {
-  kinds = KINDS; buildPile(); ready = true;
+  kinds = KINDS; buildPile(); ready = true; updateStats();
   if (PREVIEW) {
     const c = CENTER();
     for (const id of ['towel', 'pillow']) {
-      const i = pile.findIndex(p => p.K.id === id), it = pile.splice(i, 1)[0]; pileDirty = true;
+      const i = pile.findIndex(p => p.K.id === id), it = pile.splice(i, 1)[0];
       const g = newGarment(it.K, c.x, c.y);
       g.layers = halfFold(g, 'x').layers; g.layers = halfFold(g, 'y').layers;
-      finish(g); stack[stack.length - 1].anim = null;
+      finish(g); stack[stack.length - 1].t0 = -9;
     }
-    const i = pile.findIndex(p => p.K.id === 'tshirt'), it = pile.splice(i, 1)[0]; pileDirty = true;
-    active = newGarment(it.K, c.x, c.y);
-    active.layers = halfFold(active, 'x', -1).layers;
-    const res = halfFold(active, 'y', 1, .12);
-    drag = { preview: res.layers, res };
+    const i = pile.findIndex(p => p.K.id === 'tshirt'), it = pile.splice(i, 1)[0], b = PILE();
+    pileDirty = true;
+    cloth = makeCloth(it.K, [b.x + it.ox, b.y + it.oy], it.r);
+    cloth.t0 = -5; cloth.target = [W * .52, H * .3];
+    for (let k = 0; k < 150; k++) stepCloth(cloth, 1 / 60);
+    liftTold = true;
+    $('msg').textContent = '그렇게 개면 구겨져~'; $('dlg').classList.add('done');
   } else {
     setTimeout(() => say('빨래 다 말랐다. 같이 개자~', 3, true), 900);
-    setTimeout(() => { if (!active && !stack.length) say('맨 위에 있는 거 하나 집어 봐', 3, true); }, 5200);
+    setTimeout(() => { if (!active && !cloth && !stack.length) say('더미에서 하나 집어서 들어 올려 봐', 3, true); }, 5200);
   }
 });
 requestAnimationFrame(frame);
