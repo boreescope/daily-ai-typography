@@ -50,14 +50,14 @@
 
   /* top bar */
   .top { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; }
-  .home-btn, .snd {
+  .home-btn {
     padding: 8px 12px;
     background: var(--navy); border: 2px solid var(--gold); border-radius: 4px;
     color: var(--gold2);
     font: 10px/1 'Galmuri9', monospace; letter-spacing: .08em;
     text-decoration: none; cursor: pointer;
   }
-  .home-btn:hover, .snd:hover { background: var(--navy2); color: #fff; }
+  .home-btn:hover { background: var(--navy2); color: #fff; }
   .plate {
     height: 100%; display: flex; align-items: center; gap: 12px;
     padding: 0 22px;
@@ -151,7 +151,7 @@
   .done .next { animation: blink 1s steps(2) infinite; }
   @keyframes blink { 50% { opacity: 1; } }
 
-  body.preview .home-btn, body.preview .snd { visibility: hidden; }
+  body.preview .home-btn { visibility: hidden; }
 </style>
 </head>
 <body>
@@ -160,7 +160,6 @@
     <a class="home-btn" href="../index.html">← INDEX</a>
     <div class="plate title frame"><b>일요일의 빨래</b><small>SUNDAY LAUNDRY</small></div>
     <div class="plate clock frame"><span>11월 23일 (일)</span><b id="time">오후 2:00</b></div>
-    <button class="snd" id="snd">SOUND ON</button>
   </header>
   <main class="play frame"><canvas id="cv"></canvas><div class="place">거실 · 카펫 위</div></main>
   <aside class="side">
@@ -549,7 +548,7 @@ function settleCloth(C) {
     if (t >= 1) {
       active = C.K.oneK ? makeSockPair(C.K, C.flat.g.cx, C.flat.g.cy) : C.flat.g; active.born = now; active.hinted = false;
       { const t = talk(C.K.id, 'land'); if (t) setTimeout(() => say(t, 3.2, true), 700); }
-      cloth = null; Snd.swish(.4);
+      cloth = null;
     }
     return;
   }
@@ -565,7 +564,6 @@ function settleCloth(C) {
     cx = clamp(cx, hw, Math.max(hw, W - hw)); cy = clamp(cy, FLOOR() + hh, Math.max(FLOOR() + hh, H - hh));
     const g = newGarment(K, cx, cy), M = g.layers[0].M;
     C.flat = { t0: now, g, from: C.pts.map(p => [p.x, p.y, p.z]), to: C.pts.map(p => apply(M, [p.u, p.v])) };
-    Snd.swish(.7);
   }
 }
 
@@ -807,7 +805,7 @@ function snapSock(g) {
   if (Math.hypot(a[0] - b[0], a[1] - b[1]) > reach) return;
   A.M = mul([1, 0, 0, 1, 3, -3], B.M); A.poly = rectOf(S, A.M);
   g.sock.stage = 'stacked'; g.born = now; g.hinted = true;
-  Snd.swish(.6); tick(1);
+  tick(1);
   say('잘 포갰네. 이제 목 부분을 뒤집어서 감싸 봐', 3.2, true);
 }
 // the fold has to start at the cuff (the open end of the sock)
@@ -834,16 +832,16 @@ function pick(p) {
   const it = pile.pop(), b = PILE(); pileDirty = true;
   cloth = makeCloth(it.K, [b.x + it.ox, b.y + it.oy], it.r);
   cloth.target = p;
-  tick(1); updateStats(); Snd.swish(.6);
+  tick(1); updateStats();
 }
 function release() {
   if (!cloth || !cloth.held) return;
-  cloth.held = false; cloth.rel = now; Snd.swish(.5);
+  cloth.held = false; cloth.rel = now;
 }
 function commitFold(g, res) {
   g.layers = res.layers; g.folds++; g.settle = now; g.lastFold = now;
   const dev = devOf(res.n); g.devs.push(dev);
-  Snd.swish(1); tick(2);
+  tick(2);
   const fp = footprint(g), ratio = fp.count / g.area0;
   const d = Math.round(dev);
   if (dev > 6) {
@@ -889,7 +887,6 @@ function commitRoll(g, R) {
   }
   const first = !g.roll, res = rollLayers(g, R);
   g.roll = R; g.layers = res.layers; g.settle = now; g.lastFold = now;
-  Snd.swish(.8);
   if (first) {
     g.folds++; g.devs.push(devOf(R.n)); tick(1);
     say(pickLine(['돌돌 마는 거야? 그것도 좋지', '수건은 말아 두면 욕실장에 세워서 넣을 수 있어', '끝까지 단단하게 말아야 안 풀려']), 2.8, true);
@@ -908,14 +905,13 @@ function flipOver(g) {
     creases: l.creases.map(c => ({ m: mir(c.m), n: [-c.n[0], c.n[1]] })),
   }));
   g.flipped = (g.flipped || 0) + 1;
-  Snd.swish(.8);
   if (g.flipped === 1 && Math.random() < .5) say(pickLine(['뒤집어서 개는 거야? 오~', '뒷면부터 접는 게 정석이지']));
 }
 function unfold(g) {
   const fp = footprint(g, (g.roll ? g.roll.base : g.layers).slice(0, 1));
   active = g.sock ? makeSockPair(g.pairK, clamp(fp.cx, 0, W), clamp(fp.cy, FLOOR(), H)) : newGarment(g.kind, clamp(fp.cx, 0, W), clamp(fp.cy, 0, H));
   active.born = now; active.hinted = true;
-  Snd.swish(.7); say(pickLine(['처음부터 다시~', '다시 펴서 해 봐']), 2.4, true);
+  say(pickLine(['처음부터 다시~', '다시 펴서 해 봐']), 2.4, true);
 }
 function finish(g) {
   const fp = footprint(g);
@@ -931,7 +927,7 @@ function finish(g) {
     r: (1 - neat) * rand(-.3, .3) + rand(-.02, .02),
   });
   active = waiting.length ? waiting.shift() : null;
-  Snd.swish(.5); tick(3);
+  tick(3);
   const doneLine = g.roll && neat > .5 ? pickLine(['돌돌 잘 말았네. 호텔 욕실 같다', '단단하게 말렸다. 이건 안 풀리겠어']) : neat > .6 && Math.random() < .6 && talk((g.sock ? g.pairK : g.kind).id, 'done');
   setTimeout(() => {
     updateStats();
@@ -953,7 +949,7 @@ cv.addEventListener('pointerdown', e => {
   if (cloth) return;
   if (idle() && !hitCloth(active, p)) {
     const j = waiting.findIndex(g => hitCloth(g, p));
-    if (j >= 0) { const g = waiting.splice(j, 1)[0]; waiting.push(active); active = g; g.settle = now; Snd.swish(.4); }
+    if (j >= 0) { const g = waiting.splice(j, 1)[0]; waiting.push(active); active = g; g.settle = now; }
   }
   if (idle()) {
     const i = hitLayer(active, p);
@@ -963,7 +959,7 @@ cv.addEventListener('pointerdown', e => {
     } else if (i >= 0) {
       const d = drag = { P: p, preview: null, res: null };
       if (active.roll) d.roll = { R: active.roll, from: p, d0: active.roll.d };
-      else if (active.kind.roll) setTimeout(() => { if (drag === d && !d.moved) { d.arm = true; Snd.swish(.3); cv.style.cursor = 'move'; } }, 380);
+      else if (active.kind.roll) setTimeout(() => { if (drag === d && !d.moved) { d.arm = true; cv.style.cursor = 'move'; } }, 380);
       cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing';
     }
   } else if (!active && overPile(p)) {
@@ -1058,7 +1054,7 @@ sv.addEventListener('click', e => {
   g.born = now; g.hinted = true; g.settle = now;
   if (active) waiting.push(active);
   active = g; layoutFloor();
-  Snd.swish(.7); tick(1); updateStats();
+  tick(1); updateStats();
   say(pickLine(['다시 개 보게?', '마음에 안 들었구나 ㅎㅎ', '그래, 다시 해 봐']), 2.6, true);
 });
 
@@ -1077,31 +1073,6 @@ function syncButtons() {
   $('cDone').disabled = !ok;
 }
 
-/* ---------- sound: soft cloth swishes ---------- */
-const Snd = {
-  ac: null, on: false, buf: null,
-  init() {
-    const ac = this.ac = new (window.AudioContext || window.webkitAudioContext)();
-    const len = ac.sampleRate * .6, buf = this.buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-  },
-  toggle() {
-    if (!this.ac) this.init();
-    this.on = !this.on;
-    if (this.ac.state === 'suspended') this.ac.resume();
-    $('snd').textContent = this.on ? 'SOUND OFF' : 'SOUND ON';
-  },
-  swish(k = 1) {
-    if (!this.on) return;
-    const ac = this.ac, t = ac.currentTime, src = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain();
-    src.buffer = this.buf; src.playbackRate.value = rand(.8, 1.1);
-    bp.type = 'bandpass'; bp.Q.value = .8;
-    bp.frequency.setValueAtTime(900, t); bp.frequency.linearRampToValueAtTime(2600 * k, t + .18); bp.frequency.linearRampToValueAtTime(1200, t + .4);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16 * k, t + .07); g.gain.exponentialRampToValueAtTime(.0001, t + .45);
-    src.connect(bp); bp.connect(g); g.connect(ac.destination); src.start(t); src.stop(t + .5);
-  },
-};
-$('snd').addEventListener('click', () => Snd.toggle());
 
 /* ---------- loop ---------- */
 function resize() {
