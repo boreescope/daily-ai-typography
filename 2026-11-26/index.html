@@ -20,7 +20,6 @@
     position: absolute; left: 50%; top: 50%;
     width: 1600px; height: 1000px;
     transform-origin: 0 0;
-    overflow: hidden;
   }
   img { -webkit-user-drag: none; pointer-events: none; display: block; }
 
@@ -43,7 +42,7 @@
   .title p { margin-top: 6px; font-size: 15px; line-height: 1.5; opacity: .9; }
 
   #dish {
-    position: absolute; left: 50px; top: 152px; width: 300px; height: 300px;
+    position: absolute; left: 12px; top: 152px; width: 300px; height: 300px;
     filter: drop-shadow(0 14px 18px rgba(40, 20, 5, .45));
   }
   .coin {
@@ -219,7 +218,7 @@
   .toast.show { opacity: 1; }
 
   .shelf {
-    position: absolute; left: 1410px; top: 20px; width: 170px; height: 960px; z-index: 5;
+    position: absolute; right: 8px; top: 10px; width: 160px; height: 980px; z-index: 5;
     display: grid; grid-template-rows: repeat(7, 1fr); gap: 6px; padding: 8px;
     border-radius: 8px;
     background: linear-gradient(180deg, #9a6438, #6e4120);
@@ -238,7 +237,7 @@
   .shelf .cell.filled span { color: rgba(251, 243, 230, .7); }
 
   #modal {
-    position: absolute; inset: 0; z-index: 800;
+    position: absolute; inset: -3000px; z-index: 800;
     background: rgba(25, 16, 10, .78);
     display: flex; align-items: center; justify-content: center; flex-direction: column;
     opacity: 0; pointer-events: none; transition: opacity .4s;
@@ -290,10 +289,20 @@ if (PREVIEW) document.body.classList.add('preview');
 
 const stage = document.getElementById('stage');
 const $ = id => document.getElementById(id);
-let S = 1;
+let S = 1, DX = 0, built = false;
 function fit() {
   S = Math.min(innerWidth / 1600, innerHeight / 1000);
-  stage.style.transform = `translate(${-800 * S}px, ${-500 * S}px) scale(${S})`;
+  const dx = Math.max(0, innerWidth / S - 1600), d = dx - DX;
+  DX = dx;
+  stage.style.width = 1600 + DX + 'px';
+  stage.style.transform = `translate(${-(800 + DX / 2) * S}px, ${-500 * S}px) scale(${S})`;
+  if (d && built) {
+    SHELF.x += d;
+    Object.values(packs).forEach(pk => { if (pk.done) pk.el.style.left = parseFloat(pk.el.style.left) + d + 'px'; });
+    const k = (PILE.w + d) / PILE.w;
+    items.forEach(it => { if (!it.placed && !it.el.classList.contains('drag')) { it.x = PILE.x + (it.x - PILE.x) * k; setItem(it); } });
+    PILE.w += d;
+  }
 }
 addEventListener('resize', fit); fit();
 
@@ -336,10 +345,10 @@ const C = {
 const ORDER = ['jp', 'th', 'uk', 'it', 'au', 'us', 'cn'];
 const rand = (a, b) => a + Math.random() * (b - a);
 
-const DISH = { x: 200, y: 302, r: 84 };
+const DISH = { x: 162, y: 302, r: 84 };
 const WORK = { x: 30, y: 562, w: 410, h: 400 };
 const ACTIVE_COIN = { x: 92, y: 508, d: 96 };
-const PILE = { x: 470, y: 40, w: 910, h: 930 };
+const PILE = { x: 400, y: 20, w: 1010 + DX, h: 960 };
 const PX_CM = 11;
 
 let zTop = 10, active = null, busy = false, doneCount = 0, writing = null;
@@ -572,15 +581,25 @@ function setItem(it) {
   const list = [];
   ORDER.forEach(cc => DIMS[cc].forEach((d, i) => list.push({ cc, i, d, k: CM[cc][i] * PX_CM / Math.max(...d) })));
   list.sort(() => Math.random() - .5);
-  const cols = 7, rows = 8, cw = PILE.w / cols, ch = PILE.h / rows;
+  const spots = [];
+  const free = (x, y) => !(x < 450 && y > 540) && !(x < 330 && y < 470);
+  const pick = () => {
+    let best = null, bd = -1;
+    for (let t = 0; t < 30; t++) {
+      const x = PILE.x + rand(.04, .96) * PILE.w, y = PILE.y + rand(.05, .95) * PILE.h;
+      if (!free(x, y)) continue;
+      const d = Math.min(1e9, ...spots.map(q => (q.x - x) ** 2 + (q.y - y) ** 2));
+      if (d > bd) { bd = d; best = { x, y }; }
+    }
+    spots.push(best); return best;
+  };
   list.forEach((o, k) => {
+    const sp = pick();
     const el = document.createElement('div');
     el.className = 'item';
     el.innerHTML = `<img src="${o.cc}${o.i}.webp" alt="">`;
     const it = {
-      el, cc: o.cc, i: o.i, w: o.d[0] * o.k, h: o.d[1] * o.k, r: rand(-38, 38), placed: false,
-      x: PILE.x + (k % cols + .5) * cw + rand(-.42, .42) * cw,
-      y: PILE.y + (Math.floor(k / cols) + .5) * ch + rand(-.42, .42) * ch,
+      el, cc: o.cc, i: o.i, w: o.d[0] * o.k * 1.22, h: o.d[1] * o.k * 1.22, r: rand(-45, 45), placed: false, x: sp.x, y: sp.y,
     };
     const rr = Math.max(it.w, it.h) * .42;
     it.x = Math.min(PILE.x + PILE.w - rr, Math.max(PILE.x + rr, it.x));
@@ -751,9 +770,10 @@ function updateHints() {
 }
 
 /* ---------- finishing a pack ---------- */
-const SHELF = { x: 1410, y: 20, w: 170, h: 960, pad: 8, gap: 6 };
+const SHELF = { x: 1432 + DX, y: 10, w: 160, h: 980, pad: 8, gap: 6 };
 SHELF.cw = SHELF.w - SHELF.pad * 2;
 SHELF.ch = (SHELF.h - SHELF.pad * 2 - SHELF.gap * 6) / 7;
+built = true;
 ORDER.forEach(cc => {
   const cell = document.createElement('div');
   cell.className = 'cell';
