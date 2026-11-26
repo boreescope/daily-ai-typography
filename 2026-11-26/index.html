@@ -6,7 +6,7 @@
 <title>Loose Change</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Nanum+Pen+Script&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Gowun+Batang:wght@400;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
@@ -150,7 +150,7 @@
     padding: 12px 18px 12px 30px;
     background: #f7f0e1;
     border-radius: 3px 10px 10px 3px;
-    font: 30px/1.15 'Nanum Pen Script', cursive; color: #3b2c22;
+    font: 19px/1.45 'Gowun Batang', serif; color: #3b2c22;
     box-shadow: 0 6px 14px rgba(40, 20, 5, .3);
     transform: rotate(-4deg) scale(.6); opacity: 0;
     transition: transform .5s cubic-bezier(.3,1.4,.5,1), opacity .4s;
@@ -206,7 +206,7 @@
     transition: transform .6s cubic-bezier(.3,.9,.3,1);
   }
   #modal .fan img { width: 100%; height: 100%; }
-  #modal .memo { margin-top: 10px; font: 40px 'Nanum Pen Script', cursive; color: #f6ecdc; }
+  #modal .memo { margin-top: 10px; font: 24px/1.5 'Gowun Batang', serif; color: #f6ecdc; }
   #modal .hint { margin-top: 8px; font-size: 13px; color: rgba(246, 236, 220, .55); }
 
   #ending {
@@ -216,7 +216,7 @@
     opacity: 0; transition: opacity 1.4s; pointer-events: none;
   }
   #ending.show { opacity: 1; }
-  #ending h2 { font: 400 54px 'Nanum Pen Script', cursive; }
+  #ending h2 { font: 400 36px/1.4 'Gowun Batang', serif; letter-spacing: -.01em; }
   #ending p { margin-top: 10px; font-size: 18px; line-height: 1.7; }
 </style>
 </head>
@@ -483,14 +483,15 @@ function place(it) {
   const pk = packs[it.cc], c = C[it.cc], b = pk.box;
   it.placed = true;
   const [ix0, iy0, ix1, iy1] = c.inner;
-  const fit = Math.min(1, (ix1 - ix0) * b.w * .96 / it.w, c.kind === 'env' ? 1 : (iy1 - iy0) * b.h * .96 / it.h);
+  const fit = Math.min(1, (ix1 - ix0) * b.w * .96 / it.w, c.kind === 'env' ? (1 - c.line) * b.h * .92 / it.h : (iy1 - iy0) * b.h * .96 / it.h);
   const w = it.w * fit, h = it.h * fit, big = w > b.w * .45 || h > b.h * .5;
   const cl = (v, lo, hi) => lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v));
   let tx, ty, tr, hy;
   if (c.kind === 'env') {
     const slot = [.5, .15, .85, .32, .68, 0, 1, .5][pk.n];
     tx = cl(b.w * (c.x[0] + (c.x[1] - c.x[0]) * slot) + rand(-8, 8), b.w * ix0 + w / 2, b.w * ix1 - w / 2);
-    ty = Math.max(b.h * c.line + h * .1, Math.min(b.h * c.line + h * rand(.2, .32), b.h * .96 - h / 2));
+    const lo = b.h * c.line + h / 2 + 4, hi = b.h * .97 - h / 2;
+    ty = lo > hi ? (lo + hi) / 2 : lo + (hi - lo) * rand(.45, 1);
     tr = rand(-10, 10) * (big ? .35 : 1);
     hy = b.h * c.line - h * .42;
   } else {
@@ -520,7 +521,7 @@ function place(it) {
     it.x = tx; it.y = hy;
     setItem(it);
     void el.offsetWidth;
-    const d = c.kind === 'tray' ? .2 : .34;
+    const d = c.kind === 'tray' ? .2 : .46;
     el.style.transition = `transform ${d}s cubic-bezier(.55,0,.75,.45)`;
     it.y = ty; it.r = tr;
     setItem(it);
