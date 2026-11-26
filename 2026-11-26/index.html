@@ -219,8 +219,8 @@
   .toast.show { opacity: 1; }
 
   .shelf {
-    position: absolute; left: 466px; top: 20px; width: 1104px; height: 150px; z-index: 5;
-    display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; padding: 8px;
+    position: absolute; left: 1410px; top: 20px; width: 170px; height: 960px; z-index: 5;
+    display: grid; grid-template-rows: repeat(7, 1fr); gap: 6px; padding: 8px;
     border-radius: 8px;
     background: linear-gradient(180deg, #9a6438, #6e4120);
     box-shadow: inset 0 1px 0 rgba(255, 220, 170, .35), 0 3px 2px rgba(40, 20, 5, .35), 0 12px 22px rgba(40, 20, 5, .3);
@@ -280,7 +280,7 @@
   <div class="toast" id="toast"></div>
   <div id="ending">
     <h2>일곱 번의 여행을 다 담았어요</h2>
-    <p>잔돈은 이제 서랍 속 꾸러미에 있어요.<br>위에 놓인 꾸러미를 누르면 다시 꺼내 볼 수 있어요.</p>
+    <p>잔돈은 이제 서랍 속 꾸러미에 있어요.<br>오른쪽 선반의 꾸러미를 누르면 다시 꺼내 볼 수 있어요.</p>
   </div>
   <div id="modal"><div class="fan"></div><div class="memo"></div><div class="hint">아무 곳이나 누르면 닫혀요</div></div>
 </div>
@@ -339,7 +339,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const DISH = { x: 200, y: 302, r: 84 };
 const WORK = { x: 30, y: 562, w: 410, h: 400 };
 const ACTIVE_COIN = { x: 92, y: 508, d: 96 };
-const PILE = { x: 505, y: 195, w: 1060, h: 780 };
+const PILE = { x: 470, y: 40, w: 910, h: 930 };
 const PX_CM = 11;
 
 let zTop = 10, active = null, busy = false, doneCount = 0, writing = null;
@@ -572,7 +572,7 @@ function setItem(it) {
   const list = [];
   ORDER.forEach(cc => DIMS[cc].forEach((d, i) => list.push({ cc, i, d, k: CM[cc][i] * PX_CM / Math.max(...d) })));
   list.sort(() => Math.random() - .5);
-  const cols = 8, rows = 7, cw = PILE.w / cols, ch = PILE.h / rows;
+  const cols = 7, rows = 8, cw = PILE.w / cols, ch = PILE.h / rows;
   list.forEach((o, k) => {
     const el = document.createElement('div');
     el.className = 'item';
@@ -751,9 +751,9 @@ function updateHints() {
 }
 
 /* ---------- finishing a pack ---------- */
-const SHELF = { x: 466, y: 20, w: 1104, h: 150, pad: 8, gap: 6 };
-SHELF.cw = (SHELF.w - SHELF.pad * 2 - SHELF.gap * 6) / 7;
-SHELF.ch = SHELF.h - SHELF.pad * 2;
+const SHELF = { x: 1410, y: 20, w: 170, h: 960, pad: 8, gap: 6 };
+SHELF.cw = SHELF.w - SHELF.pad * 2;
+SHELF.ch = (SHELF.h - SHELF.pad * 2 - SHELF.gap * 6) / 7;
 ORDER.forEach(cc => {
   const cell = document.createElement('div');
   cell.className = 'cell';
@@ -826,8 +826,8 @@ function archive(cc) {
     doneCount++;
     const slot = ORDER.indexOf(cc), aw = SHELF.cw * .84, ah = (SHELF.ch - 20) * .9;
     const s = Math.min(aw / b.w, ah / b.h);
-    pk.el.style.left = SHELF.x + SHELF.pad + slot * (SHELF.cw + SHELF.gap) + (SHELF.cw - b.w * s) / 2 + 'px';
-    pk.el.style.top = SHELF.y + SHELF.pad + (SHELF.ch - 20 - b.h * s) / 2 + 2 + 'px';
+    pk.el.style.left = SHELF.x + SHELF.pad + (SHELF.cw - b.w * s) / 2 + 'px';
+    pk.el.style.top = SHELF.y + SHELF.pad + slot * (SHELF.ch + SHELF.gap) + (SHELF.ch - 20 - b.h * s) / 2 + 2 + 'px';
     $('shelf').children[slot].classList.add('filled');
     pk.el.style.transform = `scale(${s})`;
     pk.el.classList.remove('press');
