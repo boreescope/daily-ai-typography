@@ -58,6 +58,7 @@
   .coin.idle:hover { transform: translateY(-5px) rotate(-6deg); }
   .coin.active { cursor: default; z-index: 60; }
   .coin.done { pointer-events: none; }
+  .pack .pcoin { position: absolute; left: 0; top: 0; z-index: 3; opacity: .88; filter: drop-shadow(0 1px 1.5px rgba(30, 15, 0, .35)); transition: transform .5s cubic-bezier(.55,0,.75,.45); }
 
   .caption {
     position: absolute; left: 156px; top: 470px;
@@ -765,7 +766,18 @@ function complete(cc) {
   const pk = packs[cc], b = pk.box, coin = coins[cc];
   coin.el.classList.replace('active', 'done');
   setCoin(cc, b.x + b.w / 2, b.y + b.h * (C[cc].kind === 'env' ? C[cc].line + .05 : .5), 46);
-  setTimeout(() => { coin.el.style.opacity = 0; }, 650);
+  setTimeout(() => {
+    const d = 46, pc = document.createElement('img'), x = b.w * rand(.22, .3);
+    pc.className = 'pcoin'; pc.src = `coin_${cc}.webp`; pc.alt = '';
+    pc.style.width = pc.style.height = d + 'px';
+    const at = y => `translate(${x - d / 2}px, ${y - d / 2}px) rotate(${coin.rot}deg)`;
+    pc.style.transition = 'none';
+    pc.style.transform = at(b.h * (C[cc].kind === 'env' ? C[cc].line + .05 : .5));
+    pk.el.insertBefore(pc, pk.el.querySelector('.ink'));
+    coin.el.style.transition = 'none'; coin.el.style.opacity = 0;
+    void pc.offsetWidth; pc.style.transition = '';
+    pc.style.transform = at(b.h * .9);
+  }, 650);
   setTimeout(() => {
     pk.el.classList.add('press');
     if (C[cc].closed) {
