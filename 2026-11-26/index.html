@@ -774,8 +774,7 @@ function complete(cc) {
     const at = y => `translate(${x - d / 2}px, ${y - d / 2}px) rotate(${coin.rot}deg)`;
     pc.style.transition = 'none';
     pc.style.transform = at(b.h * (C[cc].kind === 'env' ? C[cc].line + .05 : .5));
-    if (C[cc].kind === 'bag') pk.el.querySelector('.items').appendChild(pc);
-    else pk.el.insertBefore(pc, pk.el.querySelector('.ink'));
+    pk.el.querySelector('.items').appendChild(pc);
     coin.el.style.transition = 'none'; coin.el.style.opacity = 0;
     void pc.offsetWidth; pc.style.transition = '';
     pc.style.transform = at(b.h * (C[cc].kind === 'bag' ? .86 : .9));
