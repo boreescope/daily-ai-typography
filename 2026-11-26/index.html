@@ -344,12 +344,12 @@ function makePack(cc) {
     const cw = c.closed[0] / c.open[0] * 100, ch = c.closed[1] / c.open[1] * 100;
     const geo = `width:${cw}%;height:${ch}%;left:${(100 - cw) / 2}%;top:auto;bottom:0`;
     html += `<img class="closed" src="box_${cc}_c.webp" alt="" style="${geo}">`;
-    if (c.write) html += `<canvas class="ink" width="${Math.round(b.w * cw / 50)}" height="${Math.round(b.h * ch / 50)}" style="${geo}"></canvas>`;
+    html += `<canvas class="ink" width="${Math.round(b.w * cw / 50)}" height="${Math.round(b.h * ch / 50)}" style="${geo}"></canvas>`;
     if (c.see) { el.classList.add('see'); el.style.setProperty('--see', c.see); el.style.setProperty('--clip', (100 - ch) + '%'); }
-  }
+  } else html += `<canvas class="ink" width="${Math.round(b.w / .5)}" height="${Math.round(b.h / .5)}" style="left:0;top:0;width:100%;height:100%"></canvas>`;
   el.innerHTML = html;
   stage.appendChild(el);
-  if (c.write) setupInk(cc, el);
+  setupInk(cc, el);
   packs[cc] = { el, box: b, n: 0, got: [], done: false };
   el.addEventListener('click', () => { if (packs[cc].done) openModal(cc); });
   return packs[cc];
@@ -357,8 +357,16 @@ function makePack(cc) {
 ORDER.forEach(makePack);
 
 function setupInk(cc, el) {
-  const cv = el.querySelector('.ink'), ctx = cv.getContext('2d'), img = el.querySelector('.closed');
-  let last = null;
+  const cv = el.querySelector('.ink'), ctx = cv.getContext('2d');
+  const img = el.querySelector('.closed') || el.querySelector('img');
+  let last = null, mask = null;
+  const getMask = () => {
+    if (mask) return mask;
+    mask = document.createElement('canvas'); mask.width = cv.width; mask.height = cv.height;
+    const m = mask.getContext('2d');
+    for (let k = 0; k < 8; k++) m.drawImage(img, 0, 0, cv.width, cv.height);
+    return mask;
+  };
   const pt = e => {
     const r = cv.getBoundingClientRect();
     return [(e.clientX - r.left) / r.width * cv.width, (e.clientY - r.top) / r.height * cv.height];
@@ -369,7 +377,7 @@ function setupInk(cc, el) {
     ctx.lineWidth = cv.width / 95; ctx.lineCap = ctx.lineJoin = 'round';
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
     ctx.globalCompositeOperation = 'destination-in';
-    ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    ctx.drawImage(getMask(), 0, 0);
   };
   cv.addEventListener('pointerdown', e => {
     if (writing !== cc) return;
@@ -586,14 +594,14 @@ function complete(cc) {
     pk.el.classList.add('press');
     if (C[cc].closed) pk.el.classList.add('sealed');
   }, 750);
-  setTimeout(() => C[cc].write ? enterWriting(cc) : archive(cc), C[cc].write ? 1400 : 1150);
+  setTimeout(() => enterWriting(cc), 1400);
 }
 function enterWriting(cc) {
   writing = cc;
   packs[cc].el.classList.add('writing');
   countEl.classList.add('writing', 'some');
   countEl.classList.remove('full');
-  countEl.querySelector('em').textContent = '봉투 위에 뭔가 적어 보세요';
+  countEl.querySelector('em').textContent = `${C[cc].noun || '봉투'} 위에 뭔가 적어 보세요`;
   countEl.querySelector('button').textContent = '다 적었어요';
 }
 function archive(cc) {
