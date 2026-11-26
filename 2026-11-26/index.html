@@ -106,7 +106,9 @@
     -webkit-mask-image: linear-gradient(to bottom, transparent var(--clip), #000 calc(var(--clip) + 7%));
     mask-image: linear-gradient(to bottom, transparent var(--clip), #000 calc(var(--clip) + 7%));
   }
-  .pack.see.sealed .closed { opacity: var(--see); }
+  .pack.see.sealed .closed, .pack.see.sealed .lid { opacity: var(--see); }
+  .pack.shut .lid { display: none; }
+  .pack.shut .closed.capped { -webkit-mask-image: none; mask-image: none; }
   .pack .ink { position: absolute; z-index: 4; pointer-events: none; }
   .pack.writing .ink { pointer-events: auto; cursor: crosshair; touch-action: none; }
   .count.writing .dots { display: none; }
@@ -762,7 +764,10 @@ function complete(cc) {
   setTimeout(() => { coin.el.style.opacity = 0; }, 650);
   setTimeout(() => {
     pk.el.classList.add('press');
-    if (C[cc].closed) pk.el.classList.add('sealed');
+    if (C[cc].closed) {
+      pk.el.classList.add('sealed');
+      setTimeout(() => pk.el.classList.add('shut'), 950);
+    }
     settle(cc);
   }, 750);
   setTimeout(() => enterWriting(cc), 1400);
