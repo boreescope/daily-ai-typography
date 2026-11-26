@@ -168,11 +168,24 @@
   }
   .toast.show { opacity: 1; }
 
-  .shelf-label {
-    position: absolute; left: 460px; top: 18px;
-    font: 500 11px 'DM Mono', monospace; letter-spacing: .2em;
-    color: rgba(251, 243, 230, .55);
+  .shelf {
+    position: absolute; left: 466px; top: 20px; width: 1104px; height: 150px; z-index: 5;
+    display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; padding: 8px;
+    border-radius: 8px;
+    background: linear-gradient(180deg, #9a6438, #6e4120);
+    box-shadow: inset 0 1px 0 rgba(255, 220, 170, .35), 0 3px 2px rgba(40, 20, 5, .35), 0 12px 22px rgba(40, 20, 5, .3);
   }
+  .shelf .cell {
+    position: relative; border-radius: 4px;
+    background: linear-gradient(180deg, #4a2a14, #5c3519);
+    box-shadow: inset 0 10px 14px rgba(20, 8, 0, .55), inset 0 -1px 0 rgba(255, 210, 160, .12);
+  }
+  .shelf .cell span {
+    position: absolute; left: 0; right: 0; bottom: 6px; text-align: center;
+    font: 500 9px 'DM Mono', monospace; letter-spacing: .2em;
+    color: rgba(251, 243, 230, .28); transition: color .6s;
+  }
+  .shelf .cell.filled span { color: rgba(251, 243, 230, .7); }
 
   #modal {
     position: absolute; inset: 0; z-index: 800;
@@ -210,7 +223,7 @@
     <p>접시에서 동전을 하나 골라요.<br>그 나라에서 가져온 것들을 찾아 함께 담아요.</p>
   </div>
   <img id="dish" src="dish.webp" alt="">
-  <div class="shelf-label">PACKED</div>
+  <div class="shelf" id="shelf"></div>
   <div class="caption" id="caption"><b></b><span></span></div>
   <div class="count" id="count"></div>
   <div class="toast" id="toast"></div>
@@ -494,7 +507,15 @@ function updateHints() {
 }
 
 /* ---------- finishing a pack ---------- */
-const ARCH = { x: 470, y: 36, w: 150, h: 122 };
+const SHELF = { x: 466, y: 20, w: 1104, h: 150, pad: 8, gap: 6 };
+SHELF.cw = (SHELF.w - SHELF.pad * 2 - SHELF.gap * 6) / 7;
+SHELF.ch = SHELF.h - SHELF.pad * 2;
+ORDER.forEach(cc => {
+  const cell = document.createElement('div');
+  cell.className = 'cell';
+  cell.innerHTML = `<span>${C[cc].en.split(' —')[0]}</span>`;
+  $('shelf').appendChild(cell);
+});
 function complete(cc) {
   busy = true;
   countEl.classList.remove('some');
@@ -517,10 +538,12 @@ function complete(cc) {
     tag.classList.remove('show');
     $('caption').classList.remove('show');
     active = null; updateCount(); updateHints();
-    const slot = doneCount++;
-    const s = Math.min(ARCH.w / b.w, ARCH.h / b.h) * .92;
-    pk.el.style.left = ARCH.x + slot * ARCH.w + (ARCH.w - b.w * s) / 2 + 'px';
-    pk.el.style.top = ARCH.y + (ARCH.h - b.h * s) / 2 + 'px';
+    doneCount++;
+    const slot = ORDER.indexOf(cc), aw = SHELF.cw * .84, ah = (SHELF.ch - 20) * .9;
+    const s = Math.min(aw / b.w, ah / b.h);
+    pk.el.style.left = SHELF.x + SHELF.pad + slot * (SHELF.cw + SHELF.gap) + (SHELF.cw - b.w * s) / 2 + 'px';
+    pk.el.style.top = SHELF.y + SHELF.pad + (SHELF.ch - 20 - b.h * s) / 2 + 2 + 'px';
+    $('shelf').children[slot].classList.add('filled');
     pk.el.style.transform = `scale(${s})`;
     pk.el.classList.remove('press');
     pk.done = true;
