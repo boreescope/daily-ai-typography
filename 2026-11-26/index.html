@@ -131,6 +131,14 @@
     filter: drop-shadow(0 8px 6px rgba(40, 20, 5, .3)) drop-shadow(0 22px 22px rgba(40, 20, 5, .25));
   }
   .item.fly { transition: transform .45s cubic-bezier(.3,.8,.3,1); }
+  .item.hint img { animation: hint 3.4s ease-in-out var(--hd, 0s) infinite; transform-origin: 50% 60%; }
+  .item.drag img { animation: none; }
+  @keyframes hint {
+    0%, 70%, 100% { rotate: 0deg; filter: drop-shadow(0 0 0 rgba(255, 238, 200, 0)); }
+    78% { rotate: 1.6deg; filter: drop-shadow(0 0 7px rgba(255, 238, 200, .7)); }
+    84% { rotate: -1.4deg; filter: drop-shadow(0 0 9px rgba(255, 238, 200, .75)); }
+    90% { rotate: .6deg; filter: drop-shadow(0 0 6px rgba(255, 238, 200, .45)); }
+  }
 
   .tag {
     position: absolute; z-index: 300;
@@ -336,6 +344,7 @@ function setItem(it) {
     };
     el.style.width = it.w + 'px'; el.style.height = it.h + 'px';
     el.style.zIndex = 100 + Math.floor(Math.random() * 60);
+    el.style.setProperty('--hd', rand(0, 3.4).toFixed(2) + 's');
     setItem(it);
     stage.appendChild(el);
     items.push(it);
@@ -420,6 +429,7 @@ function place(it) {
   updateCount();
   // 1) lift above the opening (still on the stage, above everything)
   const el = it.el;
+  el.classList.remove('hint');
   el.style.zIndex = 900;
   el.style.transition = 'transform .36s cubic-bezier(.25,.8,.35,1), width .36s, height .36s';
   it.w = w; it.h = h; it.x = b.x + tx; it.y = b.y + hy; it.r = tr * .5;
@@ -477,6 +487,10 @@ function pickCoin(cc) {
   cap.classList.add('show');
   packs[cc].el.classList.add('show');
   updateCount();
+  updateHints();
+}
+function updateHints() {
+  items.forEach(it => it.el.classList.toggle('hint', !it.placed && it.cc === active));
 }
 
 /* ---------- finishing a pack ---------- */
@@ -502,7 +516,7 @@ function complete(cc) {
   setTimeout(() => {
     tag.classList.remove('show');
     $('caption').classList.remove('show');
-    active = null; updateCount();
+    active = null; updateCount(); updateHints();
     const slot = doneCount++;
     const s = Math.min(ARCH.w / b.w, ARCH.h / b.h) * .92;
     pk.el.style.left = ARCH.x + slot * ARCH.w + (ARCH.w - b.w * s) / 2 + 'px';
