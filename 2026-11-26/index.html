@@ -314,7 +314,7 @@ const CM = {
 // kind: env = items tucked behind the front, tray = items laid inside, bag = items seen through film
 const C = {
   jp: { name: '일본 · 1엔', en: 'JAPAN — 1 YEN', place: '교토, 3월', memo: '비 오는 날 찻집에서 한 시간',
-        open: [578,611], closed: [575,352], kind: 'env', cap: .3, line: .29, x: [.14,.86], front: .58, see: .85, clip: .47, inner: [.07,0,.93,1] },
+        open: [578,611], closed: [579,450], kind: 'env', cap: .44, line: .29, x: [.14,.86], front: .58, see: .85, inner: [.07,0,.93,1] },
   th: { name: '태국 · 25사땅', en: 'THAILAND — 25 SATANG', place: '방콕, 1월', memo: '강 위로 해가 지던 저녁',
         open: [847,748], closed: [778,598], kind: 'env', cap: .27, line: .22, x: [.16,.84], front: .7, see: 1, back: .9, inner: [.1,0,.9,1], seal: '봉투 붙이기' },
   uk: { name: '영국 · 1페니', en: 'UNITED KINGDOM — 1 PENNY', place: '런던, 10월', memo: '우산 없이 걸은 오후',
@@ -762,16 +762,18 @@ function complete(cc) {
   setTimeout(() => { coin.el.style.opacity = 0; }, 650);
   setTimeout(() => {
     pk.el.classList.add('press');
-    if (C[cc].closed) { pk.el.classList.add('sealed'); settle(cc); }
+    if (C[cc].closed) pk.el.classList.add('sealed');
+    settle(cc);
   }, 750);
   setTimeout(() => enterWriting(cc), 1400);
 }
 function settle(cc) {
   const c = C[cc], b = packs[cc].box;
-  if (c.kind !== 'env') return;
-  const top = (c.clip != null ? c.clip : 1 - c.closed[1] / c.open[1]) * b.h;
+  const bag = c.kind === 'bag';
+  if (!bag && !c.closed) return;
+  const top = bag ? b.h * .06 : (c.clip != null ? c.clip : 1 - c.closed[1] / c.open[1]) * b.h;
   items.filter(it => it.cc === cc && it.placed).forEach((it, k) => {
-    const hi = b.h * .93 - it.h / 2, lo = Math.max(top + it.h * .3, b.h * c.line + it.h / 2);
+    const hi = b.h * .93 - it.h / 2, lo = bag ? top + it.h / 2 : Math.max(top + it.h * .3, b.h * c.line + it.h / 2);
     it.el.style.transition = `transform .7s ${k * .03}s cubic-bezier(.5,0,.3,1)`;
     it.y = hi - rand(0, Math.max(0, hi - lo) * .25);
     it.r *= .3;
