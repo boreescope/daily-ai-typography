@@ -78,6 +78,9 @@
   }
   .pack.show { opacity: 1; pointer-events: auto; }
   .pack > img, .pack .items { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .pack .items { z-index: 1; }
+  .pack .front, .pack.bag > img { z-index: 2; }
+  .pack .closed { z-index: 3; }
   .pack .items .item { cursor: default; }
   .pack .closed { opacity: 0; transition: opacity .6s; }
   .pack.sealed .closed { opacity: 1; }
@@ -206,30 +209,30 @@ function fit() {
 addEventListener('resize', fit); fit();
 
 const DIMS = {
-  jp: [[229,460],[330,365],[460,255],[460,373],[158,460],[459,270],[284,290],[460,300]],
-  th: [[264,460],[351,460],[460,214],[365,347],[460,351],[166,164],[297,367],[380,348]],
-  uk: [[252,460],[460,275],[340,353],[436,308],[322,329],[120,260],[175,460],[267,338]],
-  it: [[270,460],[452,250],[460,198],[322,352],[271,259],[451,460],[221,229],[252,460]],
-  au: [[251,460],[453,460],[339,341],[135,460],[329,460],[320,328],[151,163],[381,460]],
-  us: [[259,460],[332,460],[375,372],[426,237],[248,342],[309,341],[336,460],[460,137]],
-  cn: [[249,460],[356,444],[368,367],[460,249],[460,221],[427,330],[254,299],[282,284]],
+  jp: [[229,460],[316,344],[460,253],[460,371],[155,460],[447,253],[271,283],[460,297]],
+  th: [[264,460],[351,460],[460,214],[356,338],[460,345],[162,162],[294,364],[365,341]],
+  uk: [[252,460],[460,274],[314,339],[430,301],[315,324],[107,249],[169,460],[259,330]],
+  it: [[270,460],[443,240],[460,198],[315,345],[264,253],[460,459],[217,228],[245,460]],
+  au: [[251,460],[452,460],[331,333],[129,460],[331,460],[313,320],[136,140],[381,459]],
+  us: [[259,460],[332,460],[326,323],[426,237],[243,334],[307,330],[338,460],[460,136]],
+  cn: [[249,460],[329,429],[362,363],[460,250],[460,221],[425,327],[254,299],[266,273]],
 };
 // kind: env = items tucked behind the front, tray = items laid inside, bag = items seen through film
 const C = {
   jp: { name: '일본 · 1엔', en: 'JAPAN — 1 YEN', place: '교토, 3월', memo: '비 오는 날 찻집에서 한 시간',
-        open: [620,639], closed: [608,451], kind: 'env', line: .25, x: [.14,.86], front: .82 },
+        open: [578,611], closed: [575,352], kind: 'env', line: .29, x: [.14,.86], front: .82 },
   th: { name: '태국 · 25사땅', en: 'THAILAND — 25 SATANG', place: '방콕, 1월', memo: '강 위로 해가 지던 저녁',
-        open: [608,437], closed: [592,436], kind: 'tray', rect: [.14,.18,.86,.8] },
+        open: [594,432], closed: [589,435], kind: 'tray', rect: [.14,.18,.86,.8] },
   uk: { name: '영국 · 1페니', en: 'UNITED KINGDOM — 1 PENNY', place: '런던, 10월', memo: '우산 없이 걸은 오후',
         open: [573,398], closed: [569,397], kind: 'tray', rect: [.14,.2,.86,.8] },
   it: { name: '이탈리아 · 1센트', en: 'ITALY — 1 CENT', place: '로마, 6월', memo: '매일 아침 서서 마신 에스프레소',
-        open: [365,760], closed: [375,637], kind: 'env', line: .23, x: [.2,.8], front: 1 },
+        open: [349,760], closed: [364,625], kind: 'env', line: .24, x: [.2,.8], front: 1 },
   au: { name: '호주 · 5센트', en: 'AUSTRALIA — 5 CENTS', place: '시드니, 12월', memo: '신발에 모래가 계속 들어왔어',
         open: [415,628], closed: null, kind: 'bag', rect: [.2,.16,.8,.7] },
   us: { name: '미국 · 1센트', en: 'UNITED STATES — 1 CENT', place: '뉴욕, 11월', memo: '새벽 두 시의 다이너',
-        open: [448,760], closed: [468,648], kind: 'env', line: .28, x: [.2,.8], front: 1 },
+        open: [440,760], closed: [457,638], kind: 'env', line: .27, x: [.2,.8], front: 1 },
   cn: { name: '중국 · 1자오', en: 'CHINA — 1 JIAO', place: '상하이, 4월', memo: '줄 서서 먹은 샤오롱바오',
-        open: [602,533], closed: [595,477], kind: 'tray', rect: [.18,.16,.82,.74] },
+        open: [589,532], closed: [593,475], kind: 'tray', rect: [.2,.2,.8,.64] },
 };
 const ORDER = ['jp', 'th', 'uk', 'it', 'au', 'us', 'cn'];
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -383,31 +386,42 @@ function place(it) {
   it.placed = true;
   const k = Math.min(1, b.w / 330) * (c.kind === 'env' ? .78 : .62);
   const w = it.w * k, h = it.h * k;
-  let tx, ty, tr;
+  let tx, ty, tr, hy;
   if (c.kind === 'env') {
     const slot = [.5, .15, .85, .32, .68, 0, 1, .5][pk.n];
     tx = b.w * (c.x[0] + (c.x[1] - c.x[0]) * slot) + rand(-8, 8);
-    ty = b.h * c.line + h * rand(.12, .3);
-    tr = rand(-14, 14);
+    ty = b.h * c.line + h * rand(.2, .32);
+    tr = rand(-10, 10);
+    hy = b.h * c.line - h * .42;
   } else {
     const [x0, y0, x1, y1] = c.rect;
     tx = b.w * rand(x0, x1); ty = b.h * rand(y0, y1); tr = rand(-28, 28);
+    hy = c.kind === 'bag' ? b.h * y0 - h * .5 : ty - 46;
   }
-  // reparent into pack, keep current on-screen spot as the start of the flight
-  it.el.classList.remove('fly');
-  pk.el.querySelector('.items').appendChild(it.el);
-  it.el.style.zIndex = pk.n + 1;
-  it.x -= b.x; it.y -= b.y;
-  setItem(it);
-  void it.el.offsetWidth;
-  it.el.classList.add('fly');
-  it.el.style.width = w + 'px'; it.el.style.height = h + 'px';
-  it.el.style.transition = 'transform .45s cubic-bezier(.3,.8,.3,1), width .45s, height .45s';
-  it.w = w; it.h = h; it.x = tx; it.y = ty; it.r = tr;
-  setItem(it);
   pk.n++;
   updateCount();
-  if (pk.n === 8) setTimeout(() => complete(it.cc), 550);
+  // 1) lift above the opening (still on the stage, above everything)
+  const el = it.el;
+  el.style.zIndex = 900;
+  el.style.transition = 'transform .36s cubic-bezier(.25,.8,.35,1), width .36s, height .36s';
+  it.w = w; it.h = h; it.x = b.x + tx; it.y = b.y + hy; it.r = tr * .5;
+  el.style.width = w + 'px'; el.style.height = h + 'px';
+  setItem(it);
+  setTimeout(() => {
+    // 2) move into the pack and slide down behind the front
+    el.classList.remove('fly');
+    el.style.transition = 'none';
+    pk.el.querySelector('.items').appendChild(el);
+    el.style.zIndex = pk.n;
+    it.x = tx; it.y = hy;
+    setItem(it);
+    void el.offsetWidth;
+    const d = c.kind === 'tray' ? .2 : .34;
+    el.style.transition = `transform ${d}s cubic-bezier(.55,0,.75,.45)`;
+    it.y = ty; it.r = tr;
+    setItem(it);
+  }, 380);
+  if (pk.n === 8) setTimeout(() => complete(it.cc), 800);
 }
 function updateCount() {
   const el = $('count');
