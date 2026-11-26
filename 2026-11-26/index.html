@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Loose Change</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Nanum+Pen+Script&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #2a1d14;
+    font-family: 'Gowun Dodum', sans-serif;
+    user-select: none; -webkit-user-select: none;
+  }
+  #stage {
+    position: absolute; left: 50%; top: 50%;
+    width: 1600px; height: 1000px;
+    transform-origin: 0 0;
+    background: url(desk.webp) center / cover;
+    overflow: hidden;
+  }
+  img { -webkit-user-drag: none; pointer-events: none; display: block; }
+
+  .home-btn {
+    position: fixed; left: 20px; top: 18px; z-index: 900;
+    padding: 7px 13px;
+    font: 500 12px 'DM Mono', monospace; letter-spacing: .06em;
+    color: #f4e9d8; text-decoration: none;
+    background: rgba(30, 20, 12, .55); border-radius: 999px;
+    backdrop-filter: blur(6px);
+  }
+  .home-btn:hover { background: rgba(30, 20, 12, .85); }
+  body.preview .home-btn { visibility: hidden; }
+
+  .title {
+    position: absolute; left: 40px; top: 70px;
+    color: #f6ecdc; text-shadow: 0 1px 6px rgba(40, 20, 5, .5);
+  }
+  .title h1 { font: 500 15px 'DM Mono', monospace; letter-spacing: .2em; }
+  .title p { margin-top: 6px; font-size: 15px; line-height: 1.5; opacity: .9; }
+
+  #dish {
+    position: absolute; left: 50px; top: 152px; width: 300px; height: 300px;
+    filter: drop-shadow(0 14px 18px rgba(40, 20, 5, .45));
+  }
+  .coin {
+    position: absolute; width: 92px; height: 92px; margin: -46px 0 0 -46px;
+    cursor: pointer; z-index: 40;
+    filter: drop-shadow(0 3px 3px rgba(30, 15, 0, .5));
+    transition: left .7s cubic-bezier(.3,.7,.3,1), top .7s cubic-bezier(.3,.7,.3,1),
+                width .7s, height .7s, margin .7s, transform .3s ease-out, opacity .5s;
+  }
+  .coin img { width: 100%; height: 100%; }
+  .coin.idle:hover { transform: translateY(-5px) rotate(-6deg); }
+  .coin.active { cursor: default; z-index: 60; }
+  .coin.done { pointer-events: none; }
+
+  .caption {
+    position: absolute; left: 156px; top: 470px;
+    color: #fbf3e6; text-shadow: 0 1px 6px rgba(40, 20, 5, .6);
+    opacity: 0; transition: opacity .5s;
+  }
+  .caption.show { opacity: 1; }
+  .caption b { display: block; font-size: 22px; font-weight: 400; }
+  .caption span { font: 500 14px 'DM Mono', monospace; letter-spacing: .08em; opacity: .85; }
+
+  .pack {
+    position: absolute;
+    transform-origin: 0 0;
+    filter: drop-shadow(0 16px 18px rgba(40, 20, 5, .45));
+    transition: left .9s cubic-bezier(.4,0,.2,1), top .9s cubic-bezier(.4,0,.2,1),
+                transform .9s cubic-bezier(.4,0,.2,1), opacity .5s;
+    opacity: 0; pointer-events: none;
+  }
+  .pack.show { opacity: 1; pointer-events: auto; }
+  .pack > img, .pack .items { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .pack .items .item { cursor: default; }
+  .pack .closed { opacity: 0; transition: opacity .6s; }
+  .pack.sealed .closed { opacity: 1; }
+  .pack.sealed .items, .pack.sealed .front, .pack.sealed .back { opacity: 0; transition: opacity .6s .1s; }
+  .pack.bag.sealed .items { opacity: 1; }
+  .pack.wiggle { animation: wiggle .4s; }
+  .pack.press { animation: press .5s; }
+  .pack.archived { cursor: pointer; }
+  .pack.archived:hover { filter: drop-shadow(0 10px 10px rgba(40, 20, 5, .5)) brightness(1.06); }
+  @keyframes wiggle {
+    20% { translate: -7px 0; } 45% { translate: 6px 0; } 70% { translate: -3px 0; } 100% { translate: 0 0; }
+  }
+  @keyframes press { 40% { scale: 1.03 .96; } 100% { scale: 1 1; } }
+
+  .count {
+    position: absolute; left: 157px; top: 526px;
+    font: 500 14px 'DM Mono', monospace; letter-spacing: .1em;
+    color: #fbf3e6; text-shadow: 0 1px 6px rgba(40, 20, 5, .6);
+    opacity: 0; transition: opacity .4s;
+  }
+  .count.show { opacity: 1; }
+
+  .item {
+    position: absolute; left: 0; top: 0;
+    cursor: grab; touch-action: none;
+    filter: drop-shadow(0 2px 2px rgba(40, 20, 5, .35)) drop-shadow(0 6px 10px rgba(40, 20, 5, .18));
+  }
+  .item img { width: 100%; height: 100%; }
+  .item.drag {
+    cursor: grabbing; z-index: 500 !important;
+    filter: drop-shadow(0 8px 6px rgba(40, 20, 5, .3)) drop-shadow(0 22px 22px rgba(40, 20, 5, .25));
+  }
+  .item.fly { transition: transform .45s cubic-bezier(.3,.8,.3,1); }
+
+  .tag {
+    position: absolute; z-index: 300;
+    padding: 12px 18px 12px 30px;
+    background: #f7f0e1;
+    border-radius: 3px 10px 10px 3px;
+    font: 30px/1.15 'Nanum Pen Script', cursive; color: #3b2c22;
+    box-shadow: 0 6px 14px rgba(40, 20, 5, .3);
+    transform: rotate(-4deg) scale(.6); opacity: 0;
+    transition: transform .5s cubic-bezier(.3,1.4,.5,1), opacity .4s;
+    pointer-events: none; white-space: nowrap;
+  }
+  .tag::before {
+    content: ''; position: absolute; left: 11px; top: 50%;
+    width: 9px; height: 9px; margin-top: -5px;
+    border-radius: 50%; background: #2a1d14; opacity: .75;
+  }
+  .tag.show { transform: rotate(-4deg) scale(1); opacity: 1; }
+  .tag small { display: block; font-size: 22px; opacity: .7; }
+
+  .toast {
+    position: absolute; left: 235px; top: 952px; z-index: 400;
+    transform: translateX(-50%);
+    padding: 9px 16px; border-radius: 999px;
+    background: rgba(30, 20, 12, .78); color: #f6ecdc; font-size: 15px;
+    opacity: 0; transition: opacity .3s; pointer-events: none; white-space: nowrap;
+  }
+  .toast.show { opacity: 1; }
+
+  .shelf-label {
+    position: absolute; left: 460px; top: 18px;
+    font: 500 11px 'DM Mono', monospace; letter-spacing: .2em;
+    color: rgba(251, 243, 230, .55);
+  }
+
+  #modal {
+    position: absolute; inset: 0; z-index: 800;
+    background: rgba(25, 16, 10, .78);
+    display: flex; align-items: center; justify-content: center; flex-direction: column;
+    opacity: 0; pointer-events: none; transition: opacity .4s;
+  }
+  #modal.show { opacity: 1; pointer-events: auto; cursor: pointer; }
+  #modal .fan { position: relative; width: 1300px; height: 520px; }
+  #modal .fan > div {
+    position: absolute; left: 50%; top: 50%;
+    filter: drop-shadow(0 10px 14px rgba(0, 0, 0, .45));
+    transition: transform .6s cubic-bezier(.3,.9,.3,1);
+  }
+  #modal .fan img { width: 100%; height: 100%; }
+  #modal .memo { margin-top: 10px; font: 40px 'Nanum Pen Script', cursive; color: #f6ecdc; }
+  #modal .hint { margin-top: 8px; font-size: 13px; color: rgba(246, 236, 220, .55); }
+
+  #ending {
+    position: absolute; left: 0; right: 0; top: 380px; z-index: 700;
+    text-align: center; color: #fbf3e6;
+    text-shadow: 0 2px 14px rgba(40, 20, 5, .7);
+    opacity: 0; transition: opacity 1.4s; pointer-events: none;
+  }
+  #ending.show { opacity: 1; }
+  #ending h2 { font: 400 54px 'Nanum Pen Script', cursive; }
+  #ending p { margin-top: 10px; font-size: 18px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<a class="home-btn" href="../index.html">← INDEX</a>
+<div id="stage">
+  <div class="title">
+    <h1>LOOSE CHANGE</h1>
+    <p>접시에서 동전을 하나 골라요.<br>그 나라에서 가져온 것들을 찾아 함께 담아요.</p>
+  </div>
+  <img id="dish" src="dish.webp" alt="">
+  <div class="shelf-label">PACKED</div>
+  <div class="caption" id="caption"><b></b><span></span></div>
+  <div class="count" id="count"></div>
+  <div class="toast" id="toast"></div>
+  <div id="ending">
+    <h2>일곱 번의 여행을 다 담았어요</h2>
+    <p>잔돈은 이제 서랍 속 꾸러미에 있어요.<br>위에 놓인 꾸러미를 누르면 다시 꺼내 볼 수 있어요.</p>
+  </div>
+  <div id="modal"><div class="fan"></div><div class="memo"></div><div class="hint">아무 곳이나 누르면 닫혀요</div></div>
+</div>
+<script>
+const PREVIEW = new URLSearchParams(location.search).has('preview');
+if (PREVIEW) document.body.classList.add('preview');
+
+const stage = document.getElementById('stage');
+const $ = id => document.getElementById(id);
+let S = 1;
+function fit() {
+  S = Math.min(innerWidth / 1600, innerHeight / 1000);
+  stage.style.transform = `translate(${-800 * S}px, ${-500 * S}px) scale(${S})`;
+}
+addEventListener('resize', fit); fit();
+
+const DIMS = {
+  jp: [[229,460],[330,365],[460,255],[460,373],[158,460],[459,270],[284,290],[460,300]],
+  th: [[264,460],[351,460],[460,214],[365,347],[460,351],[166,164],[297,367],[380,348]],
+  uk: [[252,460],[460,275],[340,353],[436,308],[322,329],[120,260],[175,460],[267,338]],
+  it: [[270,460],[452,250],[460,198],[322,352],[271,259],[451,460],[221,229],[252,460]],
+  au: [[251,460],[453,460],[339,341],[135,460],[329,460],[320,328],[151,163],[381,460]],
+  us: [[259,460],[332,460],[375,372],[426,237],[248,342],[309,341],[336,460],[460,137]],
+  cn: [[249,460],[356,444],[368,367],[460,249],[460,221],[427,330],[254,299],[282,284]],
+};
+// kind: env = items tucked behind the front, tray = items laid inside, bag = items seen through film
+const C = {
+  jp: { name: '일본 · 1엔', en: 'JAPAN — 1 YEN', place: '교토, 3월', memo: '비 오는 날 찻집에서 한 시간',
+        open: [620,639], closed: [608,451], kind: 'env', line: .25, x: [.14,.86], front: .82 },
+  th: { name: '태국 · 25사땅', en: 'THAILAND — 25 SATANG', place: '방콕, 1월', memo: '강 위로 해가 지던 저녁',
+        open: [608,437], closed: [592,436], kind: 'tray', rect: [.14,.18,.86,.8] },
+  uk: { name: '영국 · 1페니', en: 'UNITED KINGDOM — 1 PENNY', place: '런던, 10월', memo: '우산 없이 걸은 오후',
+        open: [573,398], closed: [569,397], kind: 'tray', rect: [.14,.2,.86,.8] },
+  it: { name: '이탈리아 · 1센트', en: 'ITALY — 1 CENT', place: '로마, 6월', memo: '매일 아침 서서 마신 에스프레소',
+        open: [365,760], closed: [375,637], kind: 'env', line: .23, x: [.2,.8], front: 1 },
+  au: { name: '호주 · 5센트', en: 'AUSTRALIA — 5 CENTS', place: '시드니, 12월', memo: '신발에 모래가 계속 들어왔어',
+        open: [415,628], closed: null, kind: 'bag', rect: [.2,.16,.8,.7] },
+  us: { name: '미국 · 1센트', en: 'UNITED STATES — 1 CENT', place: '뉴욕, 11월', memo: '새벽 두 시의 다이너',
+        open: [448,760], closed: [468,648], kind: 'env', line: .28, x: [.2,.8], front: 1 },
+  cn: { name: '중국 · 1자오', en: 'CHINA — 1 JIAO', place: '상하이, 4월', memo: '줄 서서 먹은 샤오롱바오',
+        open: [602,533], closed: [595,477], kind: 'tray', rect: [.18,.16,.82,.74] },
+};
+const ORDER = ['jp', 'th', 'uk', 'it', 'au', 'us', 'cn'];
+const rand = (a, b) => a + Math.random() * (b - a);
+
+const DISH = { x: 200, y: 302, r: 84 };
+const WORK = { x: 30, y: 562, w: 410, h: 400 };
+const ACTIVE_COIN = { x: 92, y: 508, d: 96 };
+const PILE = { x: 505, y: 195, w: 1060, h: 780 };
+const PILE_K = 0.32;
+
+let zTop = 10, active = null, busy = false, doneCount = 0;
+const items = [], coins = {}, packs = {};
+
+/* ---------- coins ---------- */
+function dishSlot(i) {
+  if (i === 0) return { x: DISH.x, y: DISH.y };
+  const a = (i - 1) / 6 * Math.PI * 2 - Math.PI / 2 + .3;
+  return { x: DISH.x + Math.cos(a) * DISH.r, y: DISH.y + Math.sin(a) * DISH.r };
+}
+function setCoin(cc, x, y, d) {
+  const el = coins[cc].el;
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  el.style.width = el.style.height = d + 'px';
+  el.style.margin = `${-d / 2}px 0 0 ${-d / 2}px`;
+}
+ORDER.forEach((cc, i) => {
+  const el = document.createElement('div');
+  el.className = 'coin idle';
+  el.innerHTML = `<img src="coin_${cc}.webp" alt="">`;
+  stage.appendChild(el);
+  const home = dishSlot([3, 0, 5, 1, 6, 2, 4][i]);
+  coins[cc] = { el, home, rot: cc === 'th' ? 0 : rand(-40, 40) };
+  el.querySelector('img').style.transform = `rotate(${coins[cc].rot}deg)`;
+  setCoin(cc, home.x, home.y, 80);
+  el.addEventListener('click', () => pickCoin(cc));
+});
+
+/* ---------- packs ---------- */
+function packBox(cc) {
+  const [w, h] = C[cc].open;
+  const k = Math.min(WORK.w / w, WORK.h / h);
+  const W = w * k, H = h * k;
+  return { x: WORK.x + (WORK.w - W) / 2, y: WORK.y + (WORK.h - H) / 2, w: W, h: H };
+}
+function makePack(cc) {
+  const c = C[cc], b = packBox(cc);
+  const el = document.createElement('div');
+  el.className = 'pack ' + c.kind;
+  el.style.cssText = `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;z-index:20`;
+  let html = '';
+  if (c.kind === 'bag') html = `<div class="items"></div><img src="box_${cc}.webp" alt="">`;
+  else if (c.kind === 'tray') html = `<img class="back" src="box_${cc}.webp" alt=""><div class="items"></div>`;
+  else html = `<img class="back" src="box_${cc}.webp" alt=""><div class="items"></div>` +
+    `<img class="front" src="box_${cc}.webp" alt="" style="clip-path:inset(${c.line * 100}% 0 0 0);opacity:${c.front}">`;
+  if (c.closed) {
+    const cw = c.closed[0] / c.open[0] * 100, ch = c.closed[1] / c.open[1] * 100;
+    html += `<img class="closed" src="box_${cc}_c.webp" alt="" style="width:${cw}%;height:${ch}%;left:${(100 - cw) / 2}%;top:auto;bottom:0">`;
+  }
+  el.innerHTML = html;
+  stage.appendChild(el);
+  packs[cc] = { el, box: b, n: 0, done: false };
+  el.addEventListener('click', () => { if (packs[cc].done) openModal(cc); });
+  return packs[cc];
+}
+ORDER.forEach(makePack);
+
+/* ---------- items (the pile) ---------- */
+function setItem(it) {
+  it.el.style.transform = `translate(${it.x - it.w / 2}px, ${it.y - it.h / 2}px) rotate(${it.r}deg)`;
+}
+(function buildPile() {
+  const list = [];
+  ORDER.forEach(cc => DIMS[cc].forEach((d, i) => list.push({ cc, i, d })));
+  list.sort(() => Math.random() - .5);
+  const cols = 8, rows = 7, cw = PILE.w / cols, ch = PILE.h / rows;
+  list.forEach((o, k) => {
+    const el = document.createElement('div');
+    el.className = 'item';
+    el.innerHTML = `<img src="${o.cc}${o.i}.webp" alt="">`;
+    const it = {
+      el, cc: o.cc, w: o.d[0] * PILE_K, h: o.d[1] * PILE_K, r: rand(-38, 38), placed: false,
+      x: PILE.x + (k % cols + .5) * cw + rand(-.42, .42) * cw,
+      y: PILE.y + (Math.floor(k / cols) + .5) * ch + rand(-.42, .42) * ch,
+    };
+    el.style.width = it.w + 'px'; el.style.height = it.h + 'px';
+    el.style.zIndex = 100 + Math.floor(Math.random() * 60);
+    setItem(it);
+    stage.appendChild(el);
+    items.push(it);
+    el.addEventListener('pointerdown', e => startDrag(e, it));
+  });
+})();
+
+/* ---------- drag ---------- */
+function toStage(e) {
+  const r = stage.getBoundingClientRect();
+  return { x: (e.clientX - r.left) / S, y: (e.clientY - r.top) / S };
+}
+function startDrag(e, it) {
+  if (it.placed || busy) return;
+  e.preventDefault();
+  const p = toStage(e);
+  const drag = { dx: it.x - p.x, dy: it.y - p.y, sx: it.x, sy: it.y, sr: it.r };
+  it.el.classList.remove('fly');
+  it.el.classList.add('drag');
+  it.el.setPointerCapture(e.pointerId);
+  const move = ev => {
+    const q = toStage(ev);
+    it.x = Math.max(10, Math.min(1590, q.x + drag.dx));
+    it.y = Math.max(10, Math.min(990, q.y + drag.dy));
+    setItem(it);
+  };
+  const up = ev => {
+    it.el.removeEventListener('pointermove', move);
+    it.el.removeEventListener('pointerup', up);
+    it.el.removeEventListener('pointercancel', up);
+    it.el.classList.remove('drag');
+    it.el.style.zIndex = ++zTop + 100;
+    const q = toStage(ev);
+    if (active && overPack(active, q)) {
+      if (it.cc === active) place(it);
+      else reject(it, drag);
+    }
+  };
+  it.el.addEventListener('pointermove', move);
+  it.el.addEventListener('pointerup', up);
+  it.el.addEventListener('pointercancel', up);
+}
+function overPack(cc, q) {
+  const b = packs[cc].box;
+  return q.x > b.x - 20 && q.x < b.x + b.w + 20 && q.y > b.y - 20 && q.y < b.y + b.h + 20;
+}
+function reject(it, drag) {
+  it.el.classList.add('fly');
+  it.x = drag.sx; it.y = drag.sy; it.r = drag.sr;
+  setItem(it);
+  const el = packs[active].el;
+  el.classList.remove('wiggle'); void el.offsetWidth; el.classList.add('wiggle');
+  toast('이건 다른 여행에서 가져온 거예요');
+}
+let toastT;
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1600);
+}
+
+/* ---------- placing into a pack ---------- */
+function place(it) {
+  const pk = packs[it.cc], c = C[it.cc], b = pk.box;
+  it.placed = true;
+  const k = Math.min(1, b.w / 330) * (c.kind === 'env' ? .78 : .62);
+  const w = it.w * k, h = it.h * k;
+  let tx, ty, tr;
+  if (c.kind === 'env') {
+    const slot = [.5, .15, .85, .32, .68, 0, 1, .5][pk.n];
+    tx = b.w * (c.x[0] + (c.x[1] - c.x[0]) * slot) + rand(-8, 8);
+    ty = b.h * c.line + h * rand(.12, .3);
+    tr = rand(-14, 14);
+  } else {
+    const [x0, y0, x1, y1] = c.rect;
+    tx = b.w * rand(x0, x1); ty = b.h * rand(y0, y1); tr = rand(-28, 28);
+  }
+  // reparent into pack, keep current on-screen spot as the start of the flight
+  it.el.classList.remove('fly');
+  pk.el.querySelector('.items').appendChild(it.el);
+  it.el.style.zIndex = pk.n + 1;
+  it.x -= b.x; it.y -= b.y;
+  setItem(it);
+  void it.el.offsetWidth;
+  it.el.classList.add('fly');
+  it.el.style.width = w + 'px'; it.el.style.height = h + 'px';
+  it.el.style.transition = 'transform .45s cubic-bezier(.3,.8,.3,1), width .45s, height .45s';
+  it.w = w; it.h = h; it.x = tx; it.y = ty; it.r = tr;
+  setItem(it);
+  pk.n++;
+  updateCount();
+  if (pk.n === 8) setTimeout(() => complete(it.cc), 550);
+}
+function updateCount() {
+  const el = $('count');
+  if (!active) { el.classList.remove('show'); return; }
+  el.textContent = `${packs[active].n} / 8`;
+  el.classList.add('show');
+}
+
+/* ---------- choosing a coin ---------- */
+function pickCoin(cc) {
+  if (busy || packs[cc].done || active === cc) return;
+  if (active) {
+    const prev = active;
+    coins[prev].el.classList.replace('active', 'idle');
+    setCoin(prev, coins[prev].home.x, coins[prev].home.y, 80);
+    packs[prev].el.classList.remove('show');
+  }
+  active = cc;
+  coins[cc].el.classList.replace('idle', 'active');
+  setCoin(cc, ACTIVE_COIN.x, ACTIVE_COIN.y, ACTIVE_COIN.d);
+  const cap = $('caption');
+  cap.querySelector('b').textContent = C[cc].name;
+  cap.querySelector('span').textContent = C[cc].en;
+  cap.classList.add('show');
+  packs[cc].el.classList.add('show');
+  updateCount();
+}
+
+/* ---------- finishing a pack ---------- */
+const ARCH = { x: 470, y: 36, w: 150, h: 122 };
+function complete(cc) {
+  busy = true;
+  const pk = packs[cc], b = pk.box, coin = coins[cc];
+  coin.el.classList.replace('active', 'done');
+  setCoin(cc, b.x + b.w / 2, b.y + b.h * (C[cc].kind === 'env' ? C[cc].line + .05 : .5), 46);
+  setTimeout(() => { coin.el.style.opacity = 0; }, 650);
+  setTimeout(() => {
+    pk.el.classList.add('press');
+    if (C[cc].closed) pk.el.classList.add('sealed');
+  }, 750);
+  const tag = document.createElement('div');
+  tag.className = 'tag';
+  tag.innerHTML = `${C[cc].place}<small>${C[cc].memo}</small>`;
+  tag.style.left = Math.min(b.x + b.w * .45, 250) + 'px';
+  tag.style.top = (b.y + b.h * .42) + 'px';
+  stage.appendChild(tag);
+  setTimeout(() => tag.classList.add('show'), 1200);
+  setTimeout(() => {
+    tag.classList.remove('show');
+    $('caption').classList.remove('show');
+    active = null; updateCount();
+    const slot = doneCount++;
+    const s = Math.min(ARCH.w / b.w, ARCH.h / b.h) * .92;
+    pk.el.style.left = ARCH.x + slot * ARCH.w + (ARCH.w - b.w * s) / 2 + 'px';
+    pk.el.style.top = ARCH.y + (ARCH.h - b.h * s) / 2 + 'px';
+    pk.el.style.transform = `scale(${s})`;
+    pk.el.classList.remove('press');
+    pk.done = true;
+    pk.el.classList.add('archived');
+    pk.el.style.zIndex = 250;
+    setTimeout(() => {
+      tag.remove(); busy = false;
+      if (doneCount === 7) $('ending').classList.add('show');
+    }, 950);
+  }, 3600);
+}
+
+/* ---------- looking back inside ---------- */
+function openModal(cc) {
+  if (busy) return;
+  $('ending').classList.remove('show');
+  const fan = $('modal').querySelector('.fan');
+  fan.innerHTML = '';
+  const dims = DIMS[cc];
+  const cards = dims.map((d, i) => ({ src: `${cc}${i}.webp`, w: d[0] * .5, h: d[1] * .5 }));
+  cards.push({ src: `coin_${cc}.webp`, w: 90, h: 90, coin: true });
+  const mid = (dims.length - 1) / 2;
+  const span = cards.slice(0, 8).reduce((a, c) => a + c.w * .78, 0);
+  let run = -span / 2;
+  cards.forEach((c, i) => {
+    const el = document.createElement('div');
+    el.style.width = c.w + 'px'; el.style.height = c.h + 'px';
+    el.style.transform = `translate(-50%, -50%) scale(.3)`;
+    el.innerHTML = `<img src="${c.src}" alt="">`;
+    fan.appendChild(el);
+    const t = i - mid;
+    const x = c.coin ? 0 : run + c.w * .39;
+    if (!c.coin) run += c.w * .78;
+    const y = c.coin ? 190 : t * t * 5 - 30, r = c.coin ? 0 : t * 5 + rand(-3, 3);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      el.style.transitionDelay = i * 40 + 'ms';
+      el.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px)) rotate(${r}deg)`;
+    }));
+  });
+  $('modal').querySelector('.memo').textContent = `${C[cc].place} — ${C[cc].memo}`;
+  $('modal').classList.add('show');
+}
+$('modal').addEventListener('click', () => {
+  $('modal').classList.remove('show');
+  if (doneCount === 7) $('ending').classList.add('show');
+});
+</script>
+</body>
+</html>
