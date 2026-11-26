@@ -86,6 +86,11 @@
   .pack.sealed .closed { opacity: 1; }
   .pack.sealed .items, .pack.sealed .front, .pack.sealed .back { opacity: 0; transition: opacity .6s .1s; }
   .pack.bag.sealed .items { opacity: 1; }
+  .pack.see.sealed .items { opacity: 1; clip-path: inset(var(--clip) 0 0 0); }
+  .pack.see.sealed .closed { opacity: var(--see); }
+  .pack .ink { position: absolute; z-index: 4; pointer-events: none; }
+  .pack.writing .ink { pointer-events: auto; cursor: crosshair; touch-action: none; }
+  .count.writing .dots { display: none; }
   .pack.wiggle { animation: wiggle .4s; }
   .pack.press { animation: press .5s; }
   .pack.archived { cursor: pointer; }
@@ -255,22 +260,32 @@ const DIMS = {
   us: [[259,460],[332,460],[310,322],[417,234],[238,331],[305,330],[342,460],[460,134]],
   cn: [[249,460],[325,429],[362,363],[460,257],[460,211],[423,324],[242,293],[267,274]],
 };
+// real length of each item's long side, in cm
+const CM = {
+  jp: [16, 10, 15, 13, 15, 15, 6, 9],
+  th: [16, 14, 14, 8, 8, 3, 7, 18],
+  uk: [16, 8.5, 7, 9, 7, 4, 10, 4],
+  it: [16, 12, 12, 8, 8, 14, 4, 10],
+  au: [16, 9, 8, 10, 20, 8, 5, 14.8],
+  us: [16, 15, 5, 9, 6, 8, 21, 18],
+  cn: [16, 14, 15, 12, 15, 10, 6, 10],
+};
 // kind: env = items tucked behind the front, tray = items laid inside, bag = items seen through film
 const C = {
   jp: { name: '일본 · 1엔', en: 'JAPAN — 1 YEN', place: '교토, 3월', memo: '비 오는 날 찻집에서 한 시간',
-        open: [578,611], closed: [575,352], kind: 'env', line: .29, x: [.14,.86], front: .82 },
+        open: [578,611], closed: [575,352], kind: 'env', line: .29, x: [.14,.86], front: .58, see: .8, inner: [.07,0,.93,1] },
   th: { name: '태국 · 25사땅', en: 'THAILAND — 25 SATANG', place: '방콕, 1월', memo: '강 위로 해가 지던 저녁',
-        open: [594,432], closed: [589,435], kind: 'tray', rect: [.14,.18,.86,.8] },
+        open: [594,432], closed: [589,435], kind: 'tray', rect: [.14,.18,.86,.8], inner: [.07,.09,.93,.91] },
   uk: { name: '영국 · 1페니', en: 'UNITED KINGDOM — 1 PENNY', place: '런던, 10월', memo: '우산 없이 걸은 오후',
-        open: [573,398], closed: [569,397], kind: 'tray', rect: [.14,.2,.86,.8] },
+        open: [573,398], closed: [569,397], kind: 'tray', rect: [.14,.2,.86,.8], inner: [.07,.1,.93,.9] },
   it: { name: '이탈리아 · 1센트', en: 'ITALY — 1 CENT', place: '로마, 6월', memo: '매일 아침 서서 마신 에스프레소',
-        open: [349,760], closed: [364,625], kind: 'env', line: .24, x: [.2,.8], front: 1 },
+        open: [349,760], closed: [364,625], kind: 'env', line: .24, x: [.2,.8], front: 1, write: true, inner: [.08,0,.92,1] },
   au: { name: '호주 · 5센트', en: 'AUSTRALIA — 5 CENTS', place: '시드니, 12월', memo: '신발에 모래가 계속 들어왔어',
-        open: [415,628], closed: null, kind: 'bag', rect: [.2,.16,.8,.7] },
+        open: [415,628], closed: null, kind: 'bag', rect: [.2,.16,.8,.7], inner: [.1,.12,.9,.9] },
   us: { name: '미국 · 1센트', en: 'UNITED STATES — 1 CENT', place: '뉴욕, 11월', memo: '새벽 두 시의 다이너',
-        open: [440,760], closed: [457,638], kind: 'env', line: .27, x: [.2,.8], front: 1 },
+        open: [440,760], closed: [457,638], kind: 'env', line: .27, x: [.2,.8], front: 1, write: true, inner: [.07,0,.93,1] },
   cn: { name: '중국 · 1자오', en: 'CHINA — 1 JIAO', place: '상하이, 4월', memo: '줄 서서 먹은 샤오롱바오',
-        open: [589,532], closed: [593,475], kind: 'tray', rect: [.2,.2,.8,.64] },
+        open: [589,532], closed: [593,475], kind: 'tray', rect: [.2,.2,.8,.64], inner: [.06,.06,.94,.72] },
 };
 const ORDER = ['jp', 'th', 'uk', 'it', 'au', 'us', 'cn'];
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -279,9 +294,9 @@ const DISH = { x: 200, y: 302, r: 84 };
 const WORK = { x: 30, y: 562, w: 410, h: 400 };
 const ACTIVE_COIN = { x: 92, y: 508, d: 96 };
 const PILE = { x: 505, y: 195, w: 1060, h: 780 };
-const PILE_K = 0.32;
+const PX_CM = 11;
 
-let zTop = 10, active = null, busy = false, doneCount = 0;
+let zTop = 10, active = null, busy = false, doneCount = 0, writing = null;
 const items = [], coins = {}, packs = {};
 
 /* ---------- coins ---------- */
@@ -327,15 +342,44 @@ function makePack(cc) {
     `<img class="front" src="box_${cc}.webp" alt="" style="clip-path:inset(${c.line * 100}% 0 0 0);opacity:${c.front}">`;
   if (c.closed) {
     const cw = c.closed[0] / c.open[0] * 100, ch = c.closed[1] / c.open[1] * 100;
-    html += `<img class="closed" src="box_${cc}_c.webp" alt="" style="width:${cw}%;height:${ch}%;left:${(100 - cw) / 2}%;top:auto;bottom:0">`;
+    const geo = `width:${cw}%;height:${ch}%;left:${(100 - cw) / 2}%;top:auto;bottom:0`;
+    html += `<img class="closed" src="box_${cc}_c.webp" alt="" style="${geo}">`;
+    if (c.write) html += `<canvas class="ink" width="${Math.round(b.w * cw / 50)}" height="${Math.round(b.h * ch / 50)}" style="${geo}"></canvas>`;
+    if (c.see) { el.classList.add('see'); el.style.setProperty('--see', c.see); el.style.setProperty('--clip', (100 - ch) + '%'); }
   }
   el.innerHTML = html;
   stage.appendChild(el);
+  if (c.write) setupInk(cc, el);
   packs[cc] = { el, box: b, n: 0, got: [], done: false };
   el.addEventListener('click', () => { if (packs[cc].done) openModal(cc); });
   return packs[cc];
 }
 ORDER.forEach(makePack);
+
+function setupInk(cc, el) {
+  const cv = el.querySelector('.ink'), ctx = cv.getContext('2d'), img = el.querySelector('.closed');
+  let last = null;
+  const pt = e => {
+    const r = cv.getBoundingClientRect();
+    return [(e.clientX - r.left) / r.width * cv.width, (e.clientY - r.top) / r.height * cv.height];
+  };
+  const seg = (a, b) => {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = 'rgba(38, 32, 28, .88)';
+    ctx.lineWidth = cv.width / 95; ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  };
+  cv.addEventListener('pointerdown', e => {
+    if (writing !== cc) return;
+    e.preventDefault(); cv.setPointerCapture(e.pointerId);
+    last = pt(e); seg(last, [last[0] + .1, last[1]]);
+  });
+  cv.addEventListener('pointermove', e => { if (!last) return; const p = pt(e); seg(last, p); last = p; });
+  const end = () => { last = null; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+}
 
 /* ---------- items (the pile) ---------- */
 function setItem(it) {
@@ -343,7 +387,7 @@ function setItem(it) {
 }
 (function buildPile() {
   const list = [];
-  ORDER.forEach(cc => DIMS[cc].forEach((d, i) => list.push({ cc, i, d })));
+  ORDER.forEach(cc => DIMS[cc].forEach((d, i) => list.push({ cc, i, d, k: CM[cc][i] * PX_CM / Math.max(...d) })));
   list.sort(() => Math.random() - .5);
   const cols = 8, rows = 7, cw = PILE.w / cols, ch = PILE.h / rows;
   list.forEach((o, k) => {
@@ -351,10 +395,13 @@ function setItem(it) {
     el.className = 'item';
     el.innerHTML = `<img src="${o.cc}${o.i}.webp" alt="">`;
     const it = {
-      el, cc: o.cc, i: o.i, w: o.d[0] * PILE_K, h: o.d[1] * PILE_K, r: rand(-38, 38), placed: false,
+      el, cc: o.cc, i: o.i, w: o.d[0] * o.k, h: o.d[1] * o.k, r: rand(-38, 38), placed: false,
       x: PILE.x + (k % cols + .5) * cw + rand(-.42, .42) * cw,
       y: PILE.y + (Math.floor(k / cols) + .5) * ch + rand(-.42, .42) * ch,
     };
+    const rr = Math.max(it.w, it.h) * .42;
+    it.x = Math.min(PILE.x + PILE.w - rr, Math.max(PILE.x + rr, it.x));
+    it.y = Math.min(PILE.y + PILE.h - rr, Math.max(PILE.y + rr * .8, it.y));
     el.style.width = it.w + 'px'; el.style.height = it.h + 'px';
     el.style.zIndex = 100 + Math.floor(Math.random() * 60);
     el.style.setProperty('--hd', rand(0, 3.4).toFixed(2) + 's');
@@ -423,18 +470,22 @@ function toast(msg) {
 function place(it) {
   const pk = packs[it.cc], c = C[it.cc], b = pk.box;
   it.placed = true;
-  const k = Math.min(1, b.w / 330) * (c.kind === 'env' ? .78 : .62);
-  const w = it.w * k, h = it.h * k;
+  const [ix0, iy0, ix1, iy1] = c.inner;
+  const fit = Math.min(1, (ix1 - ix0) * b.w * .96 / it.w, c.kind === 'env' ? 1 : (iy1 - iy0) * b.h * .96 / it.h);
+  const w = it.w * fit, h = it.h * fit, big = w > b.w * .45 || h > b.h * .5;
+  const cl = (v, lo, hi) => lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v));
   let tx, ty, tr, hy;
   if (c.kind === 'env') {
     const slot = [.5, .15, .85, .32, .68, 0, 1, .5][pk.n];
-    tx = b.w * (c.x[0] + (c.x[1] - c.x[0]) * slot) + rand(-8, 8);
+    tx = cl(b.w * (c.x[0] + (c.x[1] - c.x[0]) * slot) + rand(-8, 8), b.w * ix0 + w / 2, b.w * ix1 - w / 2);
     ty = b.h * c.line + h * rand(.2, .32);
-    tr = rand(-10, 10);
+    tr = rand(-10, 10) * (big ? .35 : 1);
     hy = b.h * c.line - h * .42;
   } else {
     const [x0, y0, x1, y1] = c.rect;
-    tx = b.w * rand(x0, x1); ty = b.h * rand(y0, y1); tr = rand(-28, 28);
+    tr = rand(-28, 28) * (big ? .25 : 1);
+    tx = cl(b.w * rand(x0, x1), b.w * ix0 + w / 2, b.w * ix1 - w / 2);
+    ty = cl(b.h * rand(y0, y1), b.h * iy0 + h / 2, b.h * iy1 - h / 2);
     hy = c.kind === 'bag' ? b.h * y0 - h * .5 : ty - 46;
   }
   pk.n++;
@@ -468,6 +519,14 @@ const SEAL_LABEL = { env: '봉투 닫기', tray: '뚜껑 덮기', bag: '지퍼 �
 const countEl = $('count');
 countEl.innerHTML = '<span class="dots">' + '<i></i>'.repeat(8) + '</span><em></em><button type="button"></button>';
 countEl.querySelector('button').addEventListener('click', () => {
+  if (writing) {
+    const cc = writing;
+    writing = null;
+    packs[cc].el.classList.remove('writing');
+    countEl.classList.remove('writing', 'some');
+    archive(cc);
+    return;
+  }
   if (active && !busy && packs[active].n > 0) complete(active);
 });
 function updateCount() {
@@ -527,13 +586,25 @@ function complete(cc) {
     pk.el.classList.add('press');
     if (C[cc].closed) pk.el.classList.add('sealed');
   }, 750);
+  setTimeout(() => C[cc].write ? enterWriting(cc) : archive(cc), C[cc].write ? 1400 : 1150);
+}
+function enterWriting(cc) {
+  writing = cc;
+  packs[cc].el.classList.add('writing');
+  countEl.classList.add('writing', 'some');
+  countEl.classList.remove('full');
+  countEl.querySelector('em').textContent = '봉투 위에 뭔가 적어 보세요';
+  countEl.querySelector('button').textContent = '다 적었어요';
+}
+function archive(cc) {
+  const pk = packs[cc], b = pk.box;
   const tag = document.createElement('div');
   tag.className = 'tag';
   tag.innerHTML = `${C[cc].place}<small>${C[cc].memo}</small>`;
   tag.style.left = Math.min(b.x + b.w * .45, 250) + 'px';
   tag.style.top = (b.y + b.h * .42) + 'px';
   stage.appendChild(tag);
-  setTimeout(() => tag.classList.add('show'), 1200);
+  setTimeout(() => tag.classList.add('show'), 50);
   setTimeout(() => {
     tag.classList.remove('show');
     $('caption').classList.remove('show');
@@ -553,7 +624,7 @@ function complete(cc) {
       tag.remove(); busy = false;
       if (doneCount === 7) $('ending').classList.add('show');
     }, 950);
-  }, 3600);
+  }, 2450);
 }
 
 /* ---------- looking back inside ---------- */
@@ -563,7 +634,7 @@ function openModal(cc) {
   const fan = $('modal').querySelector('.fan');
   fan.innerHTML = '';
   const dims = packs[cc].got.slice().sort((a, b) => a - b).map(i => [i, DIMS[cc][i]]);
-  const cards = dims.map(([i, d]) => ({ src: `${cc}${i}.webp`, w: d[0] * .5, h: d[1] * .5 }));
+  const cards = dims.map(([i, d]) => { const k = CM[cc][i] * 14 / Math.max(...d); return { src: `${cc}${i}.webp`, w: d[0] * k, h: d[1] * k }; });
   cards.push({ src: `coin_${cc}.webp`, w: 90, h: 90, coin: true });
   const mid = (dims.length - 1) / 2;
   const span = cards.slice(0, dims.length).reduce((a, c) => a + c.w * .78, 0);
