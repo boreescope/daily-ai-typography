@@ -102,6 +102,23 @@
     opacity: 0; transition: opacity .4s;
   }
   .count.show { opacity: 1; }
+  .count { display: flex; align-items: center; gap: 12px; z-index: 60; pointer-events: none; }
+  .count .dots { display: flex; gap: 5px; }
+  .count .dots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid rgba(251, 243, 230, .8); transition: background .3s, transform .3s; }
+  .count .dots i.on { background: #fbf3e6; }
+  .count.full .dots i { background: #ffd98a; border-color: #ffd98a; }
+  .count em { font-style: normal; }
+  .count button {
+    pointer-events: auto; cursor: pointer;
+    padding: 6px 13px; border-radius: 999px;
+    border: 1.5px solid rgba(251, 243, 230, .75); background: rgba(40, 22, 10, .35);
+    color: #fbf3e6; font: 500 13px 'Gowun Dodum', sans-serif;
+    opacity: 0; transform: translateY(4px); transition: opacity .3s, transform .3s, background .3s;
+  }
+  .count.some button { opacity: 1; transform: none; }
+  .count button:hover { background: rgba(40, 22, 10, .6); }
+  .count.full button { background: #fbf3e6; color: #4a2c14; border-color: #fbf3e6; animation: nudge 1.6s ease-in-out infinite; }
+  @keyframes nudge { 50% { transform: translateY(-3px); } }
 
   .item {
     position: absolute; left: 0; top: 0;
@@ -293,7 +310,7 @@ function makePack(cc) {
   }
   el.innerHTML = html;
   stage.appendChild(el);
-  packs[cc] = { el, box: b, n: 0, done: false };
+  packs[cc] = { el, box: b, n: 0, got: [], done: false };
   el.addEventListener('click', () => { if (packs[cc].done) openModal(cc); });
   return packs[cc];
 }
@@ -313,7 +330,7 @@ function setItem(it) {
     el.className = 'item';
     el.innerHTML = `<img src="${o.cc}${o.i}.webp" alt="">`;
     const it = {
-      el, cc: o.cc, w: o.d[0] * PILE_K, h: o.d[1] * PILE_K, r: rand(-38, 38), placed: false,
+      el, cc: o.cc, i: o.i, w: o.d[0] * PILE_K, h: o.d[1] * PILE_K, r: rand(-38, 38), placed: false,
       x: PILE.x + (k % cols + .5) * cw + rand(-.42, .42) * cw,
       y: PILE.y + (Math.floor(k / cols) + .5) * ch + rand(-.42, .42) * ch,
     };
@@ -371,7 +388,7 @@ function reject(it, drag) {
   setItem(it);
   const el = packs[active].el;
   el.classList.remove('wiggle'); void el.offsetWidth; el.classList.add('wiggle');
-  toast('이건 다른 여행에서 가져온 거예요');
+  toast(packs[it.cc].done ? '그 여행 꾸러미는 이미 닫았어요' : '이건 다른 여행에서 가져온 거예요');
 }
 let toastT;
 function toast(msg) {
@@ -399,6 +416,7 @@ function place(it) {
     hy = c.kind === 'bag' ? b.h * y0 - h * .5 : ty - 46;
   }
   pk.n++;
+  pk.got.push(it.i);
   updateCount();
   // 1) lift above the opening (still on the stage, above everything)
   const el = it.el;
@@ -421,12 +439,23 @@ function place(it) {
     it.y = ty; it.r = tr;
     setItem(it);
   }, 380);
-  if (pk.n === 8) setTimeout(() => complete(it.cc), 800);
+  if (pk.n === 8) setTimeout(() => toast('이 여행에서 가져온 걸 다 찾았어요'), 750);
 }
+const SEAL_LABEL = { env: '봉투 닫기', tray: '뚜껑 덮기', bag: '지퍼 잠그기' };
+const countEl = $('count');
+countEl.innerHTML = '<span class="dots">' + '<i></i>'.repeat(8) + '</span><em></em><button type="button"></button>';
+countEl.querySelector('button').addEventListener('click', () => {
+  if (active && !busy && packs[active].n > 0) complete(active);
+});
 function updateCount() {
-  const el = $('count');
-  if (!active) { el.classList.remove('show'); return; }
-  el.textContent = `${packs[active].n} / 8`;
+  const el = countEl;
+  if (!active) { el.classList.remove('show', 'some', 'full'); return; }
+  const n = packs[active].n;
+  el.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < n));
+  el.querySelector('em').textContent = n === 8 ? '다 모았어요' : `${n} / 8`;
+  el.querySelector('button').textContent = SEAL_LABEL[C[active].kind];
+  el.classList.toggle('some', n > 0);
+  el.classList.toggle('full', n === 8);
   el.classList.add('show');
 }
 
@@ -454,6 +483,7 @@ function pickCoin(cc) {
 const ARCH = { x: 470, y: 36, w: 150, h: 122 };
 function complete(cc) {
   busy = true;
+  countEl.classList.remove('some');
   const pk = packs[cc], b = pk.box, coin = coins[cc];
   coin.el.classList.replace('active', 'done');
   setCoin(cc, b.x + b.w / 2, b.y + b.h * (C[cc].kind === 'env' ? C[cc].line + .05 : .5), 46);
@@ -495,11 +525,11 @@ function openModal(cc) {
   $('ending').classList.remove('show');
   const fan = $('modal').querySelector('.fan');
   fan.innerHTML = '';
-  const dims = DIMS[cc];
-  const cards = dims.map((d, i) => ({ src: `${cc}${i}.webp`, w: d[0] * .5, h: d[1] * .5 }));
+  const dims = packs[cc].got.slice().sort((a, b) => a - b).map(i => [i, DIMS[cc][i]]);
+  const cards = dims.map(([i, d]) => ({ src: `${cc}${i}.webp`, w: d[0] * .5, h: d[1] * .5 }));
   cards.push({ src: `coin_${cc}.webp`, w: 90, h: 90, coin: true });
   const mid = (dims.length - 1) / 2;
-  const span = cards.slice(0, 8).reduce((a, c) => a + c.w * .78, 0);
+  const span = cards.slice(0, dims.length).reduce((a, c) => a + c.w * .78, 0);
   let run = -span / 2;
   cards.forEach((c, i) => {
     const el = document.createElement('div');
