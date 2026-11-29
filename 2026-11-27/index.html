@@ -1008,7 +1008,7 @@ function inkMesh(r, k, o = {}) {
   m.rotation.y = (o.messy ? rnd(-.45, .45) : rnd(-.14, .14));
   p.y = .00012 + (G ? G.tapes[r] : 0) * .00011;
   m.position.copy(p);
-  m.userData = { sx, sz, t0: o.quiet ? -1e9 : performance.now() };
+  m.userData = { sx, sz, t0: o.quiet ? -1e9 : (o.t0 ?? performance.now()), d: o.d || 240 };
   m.scale.set(o.quiet ? sx : 1e-4, 1, o.quiet ? sz : 1e-4);
   M.omr.add(m);
   return m;
@@ -1051,9 +1051,14 @@ function buildProps(hl, alu) {
   });
 
   // 컴퓨터용 사인펜
-  const pen = new THREE.Group();
-  pen.position.set(.25, .0055, .045); pen.rotation.y = 1.25;
-  scene.add(pen);
+  // 펜촉을 원점에 두고 쥐는 방향만 바꾼다
+  const so = new THREE.Group(), pen = new THREE.Group();
+  so.rotation.y = 1.25;
+  so.position.set(.25 + Math.cos(1.25) * .068, .0055, .045 - Math.sin(1.25) * .068);
+  pen.position.x = -.068;
+  scene.add(so); so.add(pen);
+  M.signH = { o: so, rest: so.position.clone(), qR: so.quaternion.clone(),
+    qW: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(-.42, -.66, -.62).normalize()) };
   const bandC = cv(1024, 64); drawPenBand(bandC);
   const bandT = tex(bandC); bandT.center.set(.5, .5); bandT.rotation = -Math.PI / 2;
   const blk = phys({ color: 0x0e0e10, roughness: .3, clearcoat: .6, clearcoatRoughness: .25 });
@@ -1309,6 +1314,7 @@ function drawPencil(now) {
   let busy = false;
   for (const it of G.hand.items) {
     if (it.t0 + it.dur > now - 30) busy = true;
+    if (it.kind === 'p') continue;
     if (it.kind === 'e') { drawRub(x, it, now); continue; }
     let k = 0;
     if (it.rubbed) { k = clamp01((now - it.rubbed.t0) / it.rubbed.dur); if (k < 1) busy = true; }
@@ -1336,6 +1342,7 @@ function moveTools(now) {
   const act = H.items.find(it => now >= it.t0 && now < it.t0 + it.dur);
   let pen = null, er = null;
   if (act && act.kind === 'w') { const [px, py, l] = tipAt(act, now - act.t0); H.last = [px, py]; pen = pageWorld(px, py, .0001 + l * .003); }
+  else if (act && act.kind === 'p') { const f = (now - act.t0) / act.dur; pen = act.at.clone(); pen.y += .0002 + .004 * Math.abs(Math.cos(f * Math.PI)); }
   else if (act && act.kind === 'e') er = act;
   else if (H.last && now - H.qEnd < 1300) pen = pageWorld(H.last[0] + 6, H.last[1] + 4, .009);
 
@@ -1404,104 +1411,63 @@ const tween = (dur, fn, delay = 0) => G.tw.push({ t0: performance.now() + delay,
 const setHint = html => { $('hint').innerHTML = html; };
 const dirty = () => { G.penDirty = true; };
 
-// 계산은 아래로 이어 적고, 바뀐 값엔 한 줄 긋는다. 칸이 다 차면 지우개로 지우고 처음부터.
-const SLOTS = Array.from({ length: 12 }, (_, i) => [392, 556 + i * 31]).concat(Array.from({ length: 4 }, (_, i) => [44, 826 + i * 31]));
-function ledger(label, val, o = {}) {
-  const H = G.hand;
-  if (H.slot >= SLOTS.length) {
-    rub(H.ledger.flatMap(l => [l.a, l.b, l.s]));
-    H.ledger = []; H.slot = 0;
-  }
-  const prev = H.ledger[H.ledger.length - 1];
-  if (prev && !prev.s) prev.s = strike(prev.b);
-  const [x, y] = SLOTS[H.slot++];
-  const a = write(label + ' =', x, y, 19);
-  const b = write(val, a.box[2] + 6, y + 1, 24, Object.assign({ gap: 70 }, o));
-  H.ledger.push({ a, b });
-  return b;
+// 답안지 한 줄을 연필로 짚고, 시험지에 그 번호 正 한 획을 적는다
+const omrWorld = (r, k, h = 0) => { const v = omrLocal(BXL(k), rowY(r)); v.y += h; return M.omr.localToWorld(v); };
+function countRow(r) {
+  if (G.counted[r]) return;
+  G.counted[r] = true;
+  enqueue({ kind: 'p', at: omrWorld(r, PRE[r], .0002), strokes: [], dur: 420, gap: 40, snd: 0 });
+  addStroke(PRE[r]);
+  setCur();
 }
 
 function addStroke(k) {
-  const H = G.hand;
-  if (G.cnt[k] >= 5) {
-    rub(H.rows[k]); H.rows[k] = []; G.cnt[k] = 0;
-  } else {
-    const [a, b, c, d] = STROKES[G.cnt[k]++];
-    const X = v => 86 + v * 1.7 + rnd(-.8, .8), Y = v => TY(k) + 6 + v * 1.7 + rnd(-.8, .8);
-    const ax = X(a), ay = Y(b), bx = X(c), by = Y(d);
-    H.rows[k].push(scribble([[[ax, ay], [(ax + bx) / 2 + rnd(-.7, .7), (ay + by) / 2 + rnd(-.7, .7)], [bx, by]]], { w: 1.9, gap: 40 }));
-  }
-  clearTimeout(G.doneT);
-  if (G.cnt.reduce((a, b) => a + b, 0) === 12) H.items[H.items.length - 1].onDone = () => { G.doneT = setTimeout(finishCount, 700); };
+  const H = G.hand, n = G.cnt[k]++;
+  const [a, b, c, d] = STROKES[n % 5], ox = 86 + Math.floor(n / 5) * 40;
+  const X = v => ox + v * 1.7 + rnd(-.8, .8), Y = v => TY(k) + 6 + v * 1.7 + rnd(-.8, .8);
+  const ax = X(a), ay = Y(b), bx = X(c), by = Y(d);
+  H.rows[k].push(scribble([[[ax, ay], [(ax + bx) / 2 + rnd(-.7, .7), (ay + by) / 2 + rnd(-.7, .7)], [bx, by]]], { w: 1.9, gap: 40 }));
+  if (G.counted.every(Boolean)) H.items[H.items.length - 1].onDone = () => { G.doneT = setTimeout(afterCount, 500); };
 }
 
-function finishCount() {
-  if (G.phase !== 'count' || G.cnt.reduce((a, b) => a + b, 0) !== 12) return;
-  G.phase = 'calc';
-  afterCount();
-}
-
+// 번호마다 4개씩 — 4에서 센 개수를 빼면 더 찍을 개수
 function afterCount() {
+  if (G.phase !== 'count') return;
+  G.phase = 'calc';
   const H = G.hand;
-  setHint('20문제면 번호마다 4개씩이에요. 모자란 개수만큼 그 번호로 찍어요.<br>같은 번호가 세 번 연속 나오는 줄은 빼요.');
+  setHint('정답은 번호마다 4개씩이에요.<br>4에서 센 개수를 빼면, 남은 8칸에 찍을 개수예요.');
   G.need = [0, 1, 2, 3, 4, 5].map(k => k ? Math.max(0, 4 - G.cnt[k]) : 0);
-  for (let k = 1; k <= 5; k++) H.subs.push(write(G.cnt[k] > 4 ? `4−${G.cnt[k]} → 0` : `4−${G.cnt[k]}=${G.need[k]}`, 150, TY(k) + 31, 24));
-  let i = 0;
+  for (let k = 1; k <= 5; k++) H.subs.push(write(`4−${G.cnt[k]}=${G.need[k]}`, 170, TY(k) + 31, 24, { gap: 120 }));
+  let i = 0, last = null;
   for (let k = 1; k <= 5; k++) for (let j = 0; j < G.need[k]; j++) {
-    const ch = write(String(k), 394 + i * 32 + rnd(-2, 2), 506 + rnd(-2, 2), 34, { gap: 90 });
-    ch.k = k; H.chips.push(ch); i++;
+    last = write(String(k), 394 + i * 32 + rnd(-2, 2), 506 + rnd(-2, 2), 34, { gap: i ? 60 : 300 });
+    last.k = k; H.chips.push(last); i++;
   }
-  ledger('5⁸', fmt(5 ** 8));
-  const n = G.need.reduce((a, b) => a + b, 0);
-  G.W1 = countWays(false);
-  const f = G.need.map(v => v > 1 ? `${v}!` : '').filter(Boolean).join('');
-  ledger(n !== 8 ? `${n}→8` : f ? `8!/(${f})` : '8!', fmt(G.W1));
-  G.W2 = countWays();
-  ledger('−3연속', fmt(G.W2)).onDone = () => {
+  last.onDone = () => {
     G.phase = 'line';
     setCur();
-    setHint('13~20번 칸을 눌러 칠해요.<br>수정테이프를 누르고 줄을 누르면 지워요.');
+    setHint('적어둔 숫자대로 13~20번을 사인펜으로 칠해요.<br>칠한 숫자는 연필로 지워 나가요.');
   };
 }
 
 function note(text) { caption(text); }
 
-// 남은 칸을 모자란 번호로 채우는 방법의 수
-function countWays(rule = true) {
-  const seq = [PRE[10], PRE[11]], free = [false, false];
-  for (let r = 12; r < 20; r++) { const m = G.marks[r]; seq.push(m.length ? m[0] : 0); free.push(!m.length); }
-  const rem = G.need.slice();
-  for (let r = 12; r < 20; r++) if (G.chipOf[r]) rem[G.chipOf[r].k]--;
-  const ok = i => !rule || !(i >= 2 && seq[i] === seq[i - 1] && seq[i] === seq[i - 2] && (free[i] || free[i - 1] || free[i - 2]));
-  const dfs = i => {
-    if (i === seq.length) return 1;
-    if (!free[i]) return ok(i) ? dfs(i + 1) : 0;
-    let s = 0;
-    for (let k = 1; k <= 5; k++) {
-      if (rem[k] <= 0) continue;
-      rem[k]--; seq[i] = k;
-      if (ok(i)) s += dfs(i + 1);
-      rem[k]++;
-    }
-    seq[i] = 0;
-    return s;
-  };
-  return dfs(0);
-}
-
+// 사인펜이 칸까지 가서 문질러 칠한다
 function markRow(r, k) {
   const m = G.marks[r];
   if (m.includes(k)) return;
-  const late = G.t <= 60, over = late && Math.random() < .4;
-  G.inks[r].push(inkMesh(r, k, { messy: late, over }));
-  sound.pen(late);
+  const late = G.t <= 60, over = late && Math.random() < .4, now = performance.now();
+  const t0 = Math.max(now + 220, G.signEnd + 60), dur = late ? 300 : 420;
+  G.signEnd = t0 + dur;
+  G.signJobs.push({ at: omrWorld(r, k), t0, dur });
+  G.inks[r].push(inkMesh(r, k, { messy: late, over, t0, d: dur }));
+  later(() => sound.pen(late), t0 - now);
   if (over) G.over[r] = true;
   m.push(k);
   if (m.length > 1) { note(`${r + 1}번에 두 개를 칠했다`); setCur(); return; }
   const chip = G.hand.chips.find(c => !c.used && c.k === k);
   if (chip) { chip.used = true; chip.slash = scribble([[[chip.box[0] - 3, chip.box[3] + 3], [chip.box[2] + 4, chip.box[1] + 6]]], { w: 1.8 }); G.chipOf[r] = chip; }
   else note(`${k}번은 이미 4개 찍었다`);
-  ledger(`${r + 1}번→${k}`, fmt(countWays()));
   setCur();
 }
 
@@ -1518,13 +1484,31 @@ function tapeRow(r) {
   sound.tape();
   if (G.chipOf[r]) { const c = G.chipOf[r]; rub([c.slash]); c.used = false; c.slash = null; G.chipOf[r] = null; }
   G.marks[r] = []; G.over[r] = false;
-  ledger(`${r + 1}번 X`, fmt(countWays()));
   setCur();
 }
 
 function setCur() {
-  G.curRow = G.phase === 'line' ? G.marks.findIndex((m, i) => i >= 12 && !m.length) : -1;
+  G.curRow = G.phase === 'line' ? G.marks.findIndex((m, i) => i >= 12 && !m.length)
+    : G.phase === 'count' ? G.counted.findIndex(c => !c) : -1;
   if (G.curRow >= 0) M.cur.position.copy(omrLocal(60 + 113, rowY(G.curRow))).setY(.00009);
+}
+
+function moveSign(now) {
+  const S = M.signH, job = G.signJobs.find(j => now < j.t0 + j.dur + 120);
+  let tp = S.rest, w = false;
+  if (job && now > job.t0 - 260) {
+    const f = clamp01((now - job.t0) / job.dur);
+    tp = job.at.clone();
+    tp.x += OU * 3 * Math.sin(f * 46); tp.z += OU * 4 * Math.cos(f * 29);
+    tp.y += now < job.t0 ? .003 : .0002;
+    w = true;
+  }
+  G.signJobs = G.signJobs.filter(j => now < j.t0 + j.dur + 400);
+  S.base = S.base || S.o.position.clone();
+  const d = Math.hypot(tp.x - S.base.x, tp.z - S.base.z);
+  S.base.lerp(tp, w && d < .01 ? .6 : .2);
+  S.o.position.copy(S.base).y += Math.min(.03, d * .5);
+  S.o.quaternion.slerp(w ? S.qW : S.qR, .2);
 }
 
 // ── 시험장 ─────────────────────────────────────────────────────────────────
@@ -1591,7 +1575,6 @@ function showRes(got, unread) {
   const L = [
     ['big', '13~20번', `${got} / 8`],
     ['', '아무거나 찍었을 때 기댓값', '1.6'],
-    ['', '줄세운 방법', `${fmt(G.W2)}가지`],
     ['', '1~12번에 칠한 번호', sorted(PRE).replace(/ /g, '')],
     ['', '1~12번 정답', sorted(PRE_KEY).replace(/ /g, '')],
     ['', '1~12번 틀린 개수', `${wrong12}개`],
@@ -1622,11 +1605,11 @@ function newGame() {
   G = {
     key: shuffle([1, 1, 2, 2, 3, 3, 5, 5]),
     phase: 'count', t: START, t0: now, idle: now, lastAuto: 0, lastTick: 0, nextN: now + 800,
-    cnt: [0, 0, 0, 0, 0, 0], doneT: 0, need: [0, 0, 0, 0, 0, 0],
+    cnt: [0, 0, 0, 0, 0, 0], doneT: 0, counted: Array(12).fill(false), signJobs: [], signEnd: 0, need: [0, 0, 0, 0, 0, 0],
     marks: Array.from({ length: 20 }, () => []), over: Array(20).fill(false), chipOf: Array(20).fill(null),
     inks: Array.from({ length: 20 }, () => []), tapes: Array(20).fill(0), tapeMeshes: [],
-    fired: [], timers: [], tw: [], tapeMode: false, W1: 0, W2: 0, curRow: -1,
-    hand: { items: [], qEnd: 0, rows: [[], [], [], [], [], []], subs: [], chips: [], ledger: [], slot: 0, last: null },
+    fired: [], timers: [], tw: [], tapeMode: false, curRow: -1,
+    hand: { items: [], qEnd: 0, rows: [[], [], [], [], [], []], subs: [], chips: [], last: null },
     red: [], penDirty: true, redDirty: true,
   };
   M.omr.position.copy(M.omrBase);
@@ -1637,7 +1620,7 @@ function newGame() {
   for (let r = 0; r < 12; r++) G.inks[r].push(inkMesh(r, PRE[r], { quiet: true }));
   for (let k = 1; k <= 5; k++) write(String(k), 46, TY(k) + 33, 28, { gap: 260 });
   setCur();
-  setHint('답안지 1~12번을 보고 번호마다 몇 개인지 세요.<br>시험지 아래 숫자를 누를 때마다 正 한 획을 적어요.');
+  setHint('답안지 1~12번을 한 줄씩 눌러요.<br>연필로 짚고, 칠한 번호 옆에 正 한 획씩 적어요.');
 }
 
 // ── 누르기 ─────────────────────────────────────────────────────────────────
@@ -1648,12 +1631,7 @@ function pick(e) {
   const hit = ray.intersectObjects([M.leaf, M.omrFace, M.tapeHit], false)[0];
   if (!hit) return null;
   if (hit.object === M.tapeHit) return { kind: 'tape' };
-  if (hit.object === M.leaf) {
-    const lx = hit.uv.x * PW, ly = (1 - hit.uv.y) * PH;
-    const k = Math.floor((ly - TY(1)) / 46) + 1;
-    if (lx > 30 && lx < 250 && k >= 1 && k <= 5) return { kind: 'tally', k };
-    return null;
-  }
+  if (hit.object === M.leaf) return null;
   const lx = hit.uv.x * OWL, ly = (1 - hit.uv.y) * OHL;
   const r = Math.floor((ly - ROW0) / ROWH);
   if (r < 0 || r > 19) return null;
@@ -1663,7 +1641,7 @@ function pick(e) {
 
 function actionable(p) {
   if (!p || !G) return false;
-  if (p.kind === 'tally') return G.phase === 'count';
+  if (G.phase === 'count') return p.kind === 'row' && p.r < 12 && !G.counted[p.r];
   if (p.kind === 'tape') return G.phase === 'line';
   return G.phase === 'line' && p.r >= 12 && (G.tapeMode || p.k > 0);
 }
@@ -1672,14 +1650,14 @@ $('gl').addEventListener('pointermove', e => {
   if (!G) return;
   const p = pick(e), ok = actionable(p);
   document.body.classList.toggle('ptr', ok && !G.tapeMode);
-  G.hover = ok && p.kind === 'row' && !G.tapeMode && !G.marks[p.r].includes(p.k) ? p : null;
+  G.hover = ok && G.phase === 'line' && p.kind === 'row' && !G.tapeMode && !G.marks[p.r].includes(p.k) ? p : null;
 });
 $('gl').addEventListener('click', e => {
   if (!G) return;
   const p = pick(e);
   if (G.tapeMode && !(p && p.kind === 'row' && p.r >= 12)) { if (!(p && p.kind === 'tape')) { setTape(false); return; } }
   if (!actionable(p)) return;
-  if (p.kind === 'tally') { G.idle = performance.now(); addStroke(p.k); return; }
+  if (G.phase === 'count') { G.idle = performance.now(); countRow(p.r); return; }
   if (p.kind === 'tape') { setTape(!G.tapeMode); sound.flip(); return; }
   if (G.tapeMode) tapeRow(p.r); else markRow(p.r, p.k);
 });
@@ -1687,8 +1665,7 @@ $('gl').addEventListener('click', e => {
 // 검증용 — 화면 좌표 돌려주기
 window.__pt = (kind, a, b) => {
   let w;
-  if (kind === 'tally') w = M.ex.localToWorld(new THREE.Vector3((150 / PW - .5) * PG.w, M.leaf.position.y, ((TY(a) + 23) / PH - .5) * PG.h));
-  else if (kind === 'bubble') w = M.omr.localToWorld(omrLocal(BXL(b), rowY(a)));
+  if (kind === 'bubble') w = M.omr.localToWorld(omrLocal(BXL(b), rowY(a)));
   else w = M.tape.localToWorld(new THREE.Vector3(0, .0075, 0));
   w.project(camera);
   return { x: (w.x + 1) / 2 * innerWidth, y: (1 - w.y) / 2 * innerHeight };
@@ -1712,12 +1689,10 @@ function frame(now) {
       if (G.phase !== 'end') {
         if (now - G.lastTick >= 1000) { G.lastTick = now; sound.tick(t <= 60); }
         if (now >= G.nextN) { sound.neighbor(); G.nextN = now + rnd(500, 2200) * (.2 + .8 * t / START); }
-        if (G.phase === 'count' && now - G.idle > 8000 && now - G.lastAuto > 380) {
+        if (G.phase === 'count' && now - G.idle > 8000 && now - G.lastAuto > 700) {
           G.lastAuto = now;
-          const real = [0, 0, 0, 0, 0, 0];
-          PRE.forEach(k => real[k]++);
-          const k = [1, 2, 3, 4, 5].find(k => G.cnt[k] !== real[k]);
-          if (k) addStroke(k);
+          const r = G.counted.findIndex(c => !c);
+          if (r >= 0) countRow(r);
         }
       }
     } else setLCD('00:00', true, (now % 1000) < 500);
@@ -1725,7 +1700,7 @@ function frame(now) {
     G.inks.flat().forEach(m => {
       const u = m.userData;
       if (u.t0 < 0) return;
-      const p = clamp01((now - u.t0) / 240), q = easeOut(p);
+      const p = clamp01((now - u.t0) / u.d), q = easeOut(p);
       m.scale.set(Math.max(1e-4, u.sx * q), 1, Math.max(1e-4, u.sz * q));
       if (p >= 1) u.t0 = -1;
     });
@@ -1748,6 +1723,7 @@ function frame(now) {
     M.hov.material.opacity += ((G.hover ? .22 : 0) - M.hov.material.opacity) * .25;
 
     moveTools(now);
+    moveSign(now);
     if (G.penDirty) G.penDirty = drawPencil(now);
     if (G.redDirty) G.redDirty = drawRed(now);
   }
