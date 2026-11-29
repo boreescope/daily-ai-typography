@@ -300,6 +300,10 @@ const sound = (() => {
       if (!ac) return;
       for (let i = 0; i < n; i++) noise(i * 0.07 + rnd(0, 0.02), 0.06, rnd(3800, 5200), 0.022, 'bandpass', 3);
     },
+    rub(ms) {
+      if (!ac) return;
+      for (let i = 0; i < ms / 75; i++) noise(i * 0.075, 0.07, rnd(700, 1100), 0.045, 'bandpass', 1.4);
+    },
     strike() { if (ac) noise(0, 0.16, 4200, 0.05, 'bandpass', 2.5); },
     flip() { if (ac) { noise(0, 0.28, 1800, 0.07, 'highpass', 0.7); noise(0.05, 0.2, 700, 0.05, 'bandpass', 0.8); } },
     roll() {
@@ -1081,9 +1085,13 @@ function buildProps(hl, alu) {
   M.tapeHit = shellT;
 
   // 육각 연필
-  const pc = new THREE.Group();
-  pc.position.set(-.07, .0047, -.2); pc.rotation.y = -.08;
-  scene.add(pc);
+  const po = new THREE.Group(), pt = new THREE.Group(), pc = new THREE.Group();
+  po.position.set(.0257, .0047, -.1923); po.rotation.y = -.08;
+  pc.position.x = -.096;
+  scene.add(po); po.add(pt); pt.add(pc);
+  const X1 = new THREE.Vector3(1, 0, 0);
+  M.penH = { o: po, rest: po.position.clone(), qR: po.quaternion.clone(),
+    qW: new THREE.Quaternion().setFromUnitVectors(X1, new THREE.Vector3(-.5, -.62, -.6).normalize()) };
   const wood = phys({ color: 0x2f4a3a, roughness: .38, clearcoat: .5, clearcoatRoughness: .3 });
   const body = mesh(new THREE.CylinderGeometry(.0037, .0037, .15, 6), wood);
   body.rotation.z = Math.PI / 2; pc.add(body);
@@ -1096,6 +1104,7 @@ function buildProps(hl, alu) {
   const er = new THREE.Group();
   er.position.set(.06, 0, -.19); er.rotation.y = .35;
   scene.add(er);
+  M.rubH = { g: er, rest: er.position.clone(), ry: .35 };
   const rub = mesh(new RoundedBoxGeometry(.042, .011, .02, 3, .0018), phys({ color: 0xf2f2ee, roughness: .7, sheen: .4 }));
   rub.position.y = .0055; er.add(rub);
   const sleeveC = cv(256, 64), sx = sleeveC.getContext('2d');
@@ -1115,69 +1124,242 @@ function buildProps(hl, alu) {
 }
 
 // ── 연필 글씨 (시험지 위) · 빨간 펜 (답안지 위) ──────────────────────────────
-const LEAD = 'rgba(52,54,60,.9)', HAND = '"Nanum Pen Script"';
+// 연필은 한 자루라 한 번에 하나씩 쓴다. 글자는 획 순서대로 그어지고, 고칠 땐 긋거나 지우개로 지운다.
+const LEAD = 'rgba(46,48,54,.9)';
 const STROKES = [[3, 3, 17, 3], [10, 3, 10, 17], [10, 10, 15, 10], [5, 10, 5, 17], [2, 17, 18, 17]];
 const TY = k => 566 + (k - 1) * 46;
-const HAND_MS = 700;
+const TAU = Math.PI * 2;
+const arc = (cx, cy, rx, ry, a0, a1, n = 14) => Array.from({ length: n + 1 }, (_, i) => {
+  const a = a0 + (a1 - a0) * i / n; return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry];
+});
+const JUNG = [[[.2, .68], [.2, .96], [.88, .95]]];
+// [advance, strokes] — 높이 1 기준, y는 위 0 → 아래(기준선) 1
+const GL = {
+  '0': [.6, [arc(.3, .5, .26, .5, -1.75, -1.75 - TAU - .25, 24)]],
+  '1': [.42, [[[.1, .2], [.3, 0], [.29, 1]]]],
+  '2': [.62, [arc(.3, .29, .26, .28, -2.7, .5, 12).concat([[.04, 1], [.62, .98]])]],
+  '3': [.6, [arc(.28, .26, .23, .24, -2.6, 1.55, 12).concat(arc(.28, .74, .27, .26, -1.45, 2.55, 12))]],
+  '4': [.66, [[[.42, 0], [.03, .68], [.64, .67]], [[.48, .3], [.46, 1]]]],
+  '5': [.6, [[[.14, 0], [.1, .46]].concat(arc(.3, .7, .27, .29, -2.3, 2.5, 12)), [[.14, 0], [.58, -.01]]]],
+  '6': [.6, [[[.52, 0], [.28, .2], [.1, .5]].concat(arc(.33, .73, .24, .26, Math.PI, -Math.PI + .35, 16))]],
+  '7': [.6, [[[.03, .02], [.6, 0], [.24, 1]]]],
+  '8': [.6, [arc(.3, .25, .21, .24, -.5, -.5 - TAU - .15, 16), arc(.3, .74, .26, .26, -1.6, -1.6 + TAU, 16)]],
+  '9': [.6, [arc(.3, .3, .24, .28, .1, -TAU, 16).concat([[.53, .42], [.48, 1]])]],
+  ',': [.24, [[[.12, .86], [.06, 1.14]]]],
+  '=': [.6, [[[.05, .4], [.52, .38]], [[.05, .66], [.52, .64]]]],
+  '−': [.6, [[[.05, .52], [.52, .5]]]],
+  '→': [.85, [[[.02, .53], [.74, .5]], [[.52, .3], [.76, .5], [.54, .71]]]],
+  '!': [.28, [[[.15, 0], [.12, .7]], [[.12, .95], [.13, .99]]]],
+  '/': [.5, [[[.45, 0], [.03, 1]]]],
+  '(': [.36, [arc(.42, .5, .3, .62, -2.1, -4.2, 10)]],
+  ')': [.36, [arc(-.06, .5, .3, .62, -1.04, 1.04, 10)]],
+  'X': [.66, [[[.05, .12], [.58, .96]], [[.58, .1], [.06, .98]]]],
+  ' ': [.32, []],
+  '번': [1.06, [[[.08, .06], [.08, .5]], [[.42, .06], [.42, .5]], [[.08, .28], [.42, .28]], [[.08, .5], [.42, .5]],
+    [[.55, .3], [.78, .3]], [[.8, 0], [.8, .62]]].concat(JUNG)],
+  '연': [1.06, [arc(.26, .3, .17, .19, -1.4, -1.4 - TAU, 16), [[.52, .2], [.78, .2]], [[.52, .42], [.78, .42]], [[.8, 0], [.8, .62]]].concat(JUNG)],
+  '속': [1.06, [[[.5, .04], [.22, .36]], [[.45, .16], [.76, .36]], [[.5, .38], [.5, .54]], [[.08, .56], [.92, .55]], [[.2, .7], [.8, .69], [.77, .98]]]],
+};
 
-function txt(t, x, y, size, o = {}) { return Object.assign({ t, x, y, size, rot: 0, t0: performance.now(), dur: HAND_MS, alpha: 1 }, o); }
+// 시간이 줄수록 빨리, 삐뚤게
+const rush = () => G ? 1 - G.t / START : 0;
 
-function drawText(x, it, now) {
-  const p = clamp01((now - it.t0) / it.dur);
-  if (p <= 0) return true;
-  x.save();
-  x.globalAlpha = it.alpha * (it.fade ? 1 - clamp01((now - it.fade) / 600) : 1);
-  x.translate(it.x, it.y); x.rotate(it.rot * Math.PI / 180);
-  x.font = `400 ${it.size}px ${HAND}`;
-  const w = x.measureText(it.t).width;
-  x.beginPath(); x.rect(-4, -it.size * 1.1, (w + 8) * easeOut(p), it.size * 1.6); x.clip();
-  x.fillText(it.t, 0, 0);
-  x.restore();
-  if (it.strike != null) {
-    const q = clamp01((now - it.strike) / 260);
-    x.save(); x.globalAlpha = it.alpha; x.lineWidth = 2.6; x.lineCap = 'round';
-    if (it.k) { x.beginPath(); x.moveTo(it.x - 4, it.y + 4); x.lineTo(it.x - 4 + (w + 8) * q, it.y + 4 - it.size * .72 * q); x.stroke(); }
-    else { x.beginPath(); x.moveTo(it.x - 3, it.y - it.size * .3); x.lineTo(it.x - 3 + (w + 6) * q, it.y - it.size * .3 - 3 * q); x.stroke(); }
-    x.restore();
-    if (q < 1) return true;
+function shape(text, X, Y, size) {
+  const out = [], mess = 1 + 1.3 * rush();
+  let px = 0, base = 0;
+  for (const c0 of text) {
+    let ch = c0, sc = 1, dy = 0;
+    if (c0 === '⁸') { ch = '8'; sc = .55; dy = -.5; }
+    const g = GL[ch];
+    if (!g) continue;
+    const s = size * sc * rnd(.93, 1.07), rot = rnd(-.05, .05) * mess, ph = rnd(0, 9);
+    const ox = rnd(-.03, .03) * size * mess, oy = rnd(-.035, .035) * size * mess + base * size + dy * size;
+    g[1].forEach(st => out.push(st.map(([u, v], i) => {
+      let x = u + Math.sin(i * .9 + ph) * .018 * mess, y = v + Math.cos(i * .7 + ph) * .016 * mess;
+      x += (1 - y) * .15;
+      const xr = x * Math.cos(rot) - (y - 1) * Math.sin(rot), yr = x * Math.sin(rot) + (y - 1) * Math.cos(rot) + 1;
+      return [X + px + ox + xr * s, Y + oy - (1 - yr) * s];
+    })));
+    px += g[0] * s + size * .07;
+    base += rnd(-.012, .012) * mess;
   }
-  return p < 1 || (it.fade && now - it.fade < 600);
+  return { strokes: out, box: [X, Y - size, X + px, Y] };
+}
+
+// 획마다 걸리는 시간 — 그을 때는 일정 속도, 획 사이엔 연필을 들어 옮긴다
+function prep(it) {
+  let t = 0, prev = null;
+  it.seg = it.strokes.map(st => {
+    let L = 0; const acc = [0];
+    for (let i = 1; i < st.length; i++) { L += Math.hypot(st[i][0] - st[i - 1][0], st[i][1] - st[i - 1][1]); acc.push(L); }
+    if (prev) t += 32 + Math.hypot(st[0][0] - prev[0], st[0][1] - prev[1]) / (it.v * 2.4);
+    const s = { t0: t, t1: t + Math.max(24, L / it.v), acc, L };
+    t = s.t1; prev = st[st.length - 1];
+    return s;
+  });
+  it.dur = Math.max(t, 1);
+}
+
+function enqueue(it) {
+  const H = G.hand, now = performance.now();
+  it.t0 = Math.max(now + 40, H.qEnd + (it.gap ?? 150));
+  H.qEnd = it.t0 + it.dur;
+  H.items.push(it);
+  dirty();
+  return it;
+}
+
+function write(text, x, y, size, o = {}) {
+  const sh = shape(text, x, y, size);
+  const it = Object.assign({ kind: 'w', strokes: sh.strokes, box: sh.box, w: size * .07, v: .42 * (1 + 1.1 * rush()), snd: 3 }, o);
+  prep(it);
+  return enqueue(it);
+}
+
+function scribble(strokes, o = {}) {
+  const xs = strokes.flat().map(p => p[0]), ys = strokes.flat().map(p => p[1]);
+  const it = Object.assign({ kind: 'w', strokes, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], w: 1.7, v: .55 * (1 + rush()), snd: 1, gap: 60 }, o);
+  prep(it);
+  return enqueue(it);
+}
+
+// 한 줄로 긋기 — 손이 살짝 올라가며 지나간다
+function strike(it) {
+  const [x0, y0, x1, y1] = it.box, ym = (y0 + y1) / 2 + 2;
+  return scribble([[[x0 - 4, ym + 2], [(x0 + x1) / 2, ym - 1 + rnd(-1, 1)], [x1 + 5, ym - 4]]], { w: 1.8 });
+}
+
+// 지우개로 문지르기 — 다 지워지지 않고 흐린 자국과 가루가 남는다
+function rub(list, o = {}) {
+  list = list.filter(Boolean);
+  if (!list.length) return null;
+  const bx = [Math.min(...list.map(t => t.box[0])), Math.min(...list.map(t => t.box[1])), Math.max(...list.map(t => t.box[2])), Math.max(...list.map(t => t.box[3]))];
+  const cx = (bx[0] + bx[2]) / 2, cy = (bx[1] + bx[3]) / 2, w = bx[2] - bx[0] + 10, h = bx[3] - bx[1] + 8;
+  const it = Object.assign({
+    kind: 'e', targets: list, box: bx, strokes: [], dur: 520 + Math.min(700, w * 2.2), gap: 220,
+    blobs: Array.from({ length: 7 }, () => [cx + rnd(-.45, .45) * w, cy + rnd(-.35, .35) * h, w * rnd(.22, .4), h * rnd(.35, .6), rnd(-.3, .3)]),
+    crumbs: Array.from({ length: 12 }, () => { const a = rnd(0, TAU), r = rnd(.55, .95); return [cx + Math.cos(a) * w * r * .7, cy + Math.sin(a) * h * r * 1.2, rnd(1.2, 3), rnd(0, 6)]; }),
+  }, o);
+  list.forEach(t => { t.rubbed = it; });
+  return enqueue(it);
+}
+
+function strokeAt(it, si, lim) {
+  const st = it.strokes[si], s = it.seg[si];
+  for (let i = 1; i < st.length; i++) if (s.acc[i] >= lim) {
+    const f = (lim - s.acc[i - 1]) / ((s.acc[i] - s.acc[i - 1]) || 1);
+    return [st[i - 1][0] + (st[i][0] - st[i - 1][0]) * f, st[i - 1][1] + (st[i][1] - st[i - 1][1]) * f];
+  }
+  return st[st.length - 1];
+}
+
+// 연필심 위치 — [x, y, 들린 정도 0~1]
+function tipAt(it, e) {
+  for (let si = 0; si < it.strokes.length; si++) {
+    const s = it.seg[si], st = it.strokes[si];
+    if (e < s.t0) {
+      const prev = si ? it.strokes[si - 1][it.strokes[si - 1].length - 1] : st[0], ps = si ? it.seg[si - 1].t1 : 0;
+      const f = clamp01((e - ps) / ((s.t0 - ps) || 1));
+      return [prev[0] + (st[0][0] - prev[0]) * f, prev[1] + (st[0][1] - prev[1]) * f, Math.sin(f * Math.PI)];
+    }
+    if (e <= s.t1) return strokeAt(it, si, s.L * (e - s.t0) / (s.t1 - s.t0)).concat(0);
+  }
+  const l = it.strokes[it.strokes.length - 1];
+  return [l[l.length - 1][0], l[l.length - 1][1], 1];
+}
+
+function drawStrokes(x, it, now, mul) {
+  const e = now - it.t0;
+  if (e <= 0 || mul <= 0) return;
+  x.globalAlpha = mul;
+  it.strokes.forEach((st, si) => {
+    const s = it.seg[si];
+    if (e <= s.t0) return;
+    const lim = e >= s.t1 ? s.L : s.L * (e - s.t0) / (s.t1 - s.t0);
+    for (let i = 1; i < st.length; i++) {
+      if (s.acc[i - 1] >= lim) break;
+      const [ax, ay] = st[i - 1];
+      let [bx, by] = st[i];
+      if (s.acc[i] > lim) { const f = (lim - s.acc[i - 1]) / (s.acc[i] - s.acc[i - 1]); bx = ax + (bx - ax) * f; by = ay + (by - ay) * f; }
+      const u = s.L ? s.acc[i] / s.L : .5;
+      x.lineWidth = it.w * (.62 + .38 * Math.sin(Math.PI * (.08 + u * .84)));
+      x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx, by); x.stroke();
+    }
+  });
+  x.globalAlpha = 1;
+}
+
+function drawRub(x, it, now) {
+  const k = clamp01((now - it.t0) / it.dur);
+  if (k <= 0) return;
+  x.fillStyle = 'rgba(70,72,80,1)';
+  x.globalAlpha = .045 * k;
+  it.blobs.forEach(([bx, by, rx, ry, r]) => { x.beginPath(); x.ellipse(bx, by, rx, ry, r, 0, TAU); x.fill(); });
+  x.globalAlpha = .5 * clamp01((k - .5) * 2);
+  x.strokeStyle = 'rgba(105,106,112,1)'; x.lineWidth = .9;
+  it.crumbs.forEach(([cx, cy, l, a]) => { x.beginPath(); x.moveTo(cx, cy); x.quadraticCurveTo(cx + Math.cos(a) * l, cy + Math.sin(a) * l * .4, cx + Math.cos(a + 1) * l, cy + Math.sin(a + 1) * l); x.stroke(); });
+  x.globalAlpha = 1; x.strokeStyle = LEAD;
 }
 
 function drawPencil(now) {
   const c = M.penC, x = c.getContext('2d'), S = c.width / PW;
   x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height);
   x.setTransform(S, 0, 0, S, 0, 0);
-  x.fillStyle = x.strokeStyle = LEAD;
+  x.strokeStyle = LEAD; x.lineCap = x.lineJoin = 'round';
   let busy = false;
-  const H = G.hand;
-  H.digits.forEach(it => { busy = drawText(x, it, now) || busy; });
-  for (let k = 1; k <= 5; k++) G.strokes[k].forEach(s => {
-    const p = easeOut(clamp01((now - s.t0) / 220)), [a, b, cc, d] = STROKES[s.i];
-    x.save(); x.translate(86, TY(k) + 6); x.scale(1.7, 1.7);
-    x.lineWidth = 1.5; x.lineCap = 'round';
-    x.beginPath(); x.moveTo(a, b); x.lineTo(a + (cc - a) * p, b + (d - b) * p); x.stroke(); x.restore();
-    if (p < 1) busy = true;
-  });
-  H.subs.forEach(it => { busy = drawText(x, it, now) || busy; });
-  if (H.tnote) busy = drawText(x, H.tnote, now) || busy;
-  if (H.warn) { const b = drawText(x, H.warn, now); busy = b || busy; if (H.warn.fade && !b) H.warn = null; }
-  if (H.chipLbl) busy = drawText(x, H.chipLbl, now) || busy;
-  H.chips.forEach(it => { busy = drawText(x, it, now) || busy; });
-  const L = H.lines, n = L.length;
-  if (n > 1) {
-    const o = L[n - 2];
-    busy = drawText(x, Object.assign({}, o.ex, { x: 300, y: 716, size: 21, alpha: .45, dur: 1, t0: 0 }), now) || busy;
-    busy = drawText(x, Object.assign({}, o.eq, { x: 300, y: 754, size: 36, alpha: .45, dur: 1, t0: 0, strike: o.eq.strike }), now) || busy;
+  for (const it of G.hand.items) {
+    if (it.t0 + it.dur > now - 30) busy = true;
+    if (it.kind === 'e') { drawRub(x, it, now); continue; }
+    let k = 0;
+    if (it.rubbed) { k = clamp01((now - it.rubbed.t0) / it.rubbed.dur); if (k < 1) busy = true; }
+    drawStrokes(x, it, now, 1 - .86 * k);
+    if (k > 0) { x.save(); x.translate(1.8, 1); drawStrokes(x, it, now, .16 * k); x.restore(); }
   }
-  if (n) { busy = drawText(x, L[n - 1].ex, now) || busy; busy = drawText(x, L[n - 1].eq, now) || busy; }
   // 흑연 입자 — 종이 결에 걸려 군데군데 비는 자국
   x.setTransform(1, 0, 0, 1, 0, 0);
-  x.globalCompositeOperation = 'destination-out'; x.globalAlpha = .55;
+  x.globalCompositeOperation = 'destination-out'; x.globalAlpha = .5;
   x.drawImage(M.grainC, 0, 0);
   x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
   M.penT.needsUpdate = true;
   return busy;
+}
+
+// 연필과 지우개를 손이 쥔 것처럼 옮긴다
+const pageWorld = (px, py, h) => M.ex.localToWorld(new THREE.Vector3((px / PW - .5) * PG.w, M.leaf.position.y + h, (py / PH - .5) * PG.h));
+function moveTools(now) {
+  const H = G.hand;
+  H.items.forEach(it => {
+    if (it.onStart && now >= it.t0) { const f = it.onStart; it.onStart = null; f(); }
+    if (!it.started && now >= it.t0) { it.started = true; if (it.snd) sound.write(it.snd); if (it.kind === 'e') sound.rub(it.dur); }
+    if (it.onDone && now >= it.t0 + it.dur) { const f = it.onDone; it.onDone = null; f(); }
+  });
+  const act = H.items.find(it => now >= it.t0 && now < it.t0 + it.dur);
+  let pen = null, er = null;
+  if (act && act.kind === 'w') { const [px, py, l] = tipAt(act, now - act.t0); H.last = [px, py]; pen = pageWorld(px, py, .0001 + l * .003); }
+  else if (act && act.kind === 'e') er = act;
+  else if (H.last && now - H.qEnd < 1300) pen = pageWorld(H.last[0] + 6, H.last[1] + 4, .009);
+
+  // base는 바닥을 따라 쫓아가고, 멀리 옮길 땐 그만큼 들어 올린다
+  const P = M.penH, tp = pen || P.rest;
+  P.base = P.base || P.o.position.clone();
+  const dp = Math.hypot(tp.x - P.base.x, tp.z - P.base.z);
+  P.base.lerp(tp, pen && dp < .012 ? .55 : .14);
+  P.o.position.copy(P.base).y += Math.min(.03, dp * .5);
+  P.o.quaternion.slerp(pen ? P.qW : P.qR, .16);
+
+  const E = M.rubH;
+  let tq = E.rest, ry = E.ry, tz = 0;
+  if (er) {
+    const [x0, y0, x1, y1] = er.box, f = (now - er.t0) / er.dur;
+    tq = pageWorld((x0 + x1) / 2 + Math.sin(f * 40) * (x1 - x0 + 10) * .35, (y0 + y1) / 2 + Math.cos(f * 23) * 3, .0055);
+    ry = 2.0; tz = .25;
+  }
+  E.base = E.base || E.g.position.clone();
+  const de = Math.hypot(tq.x - E.base.x, tq.z - E.base.z);
+  E.base.lerp(tq, er && de < .02 ? .6 : .14);
+  E.g.position.copy(E.base).y += Math.min(.03, de * .5);
+  E.g.rotation.y += (ry - E.g.rotation.y) * .14;
+  E.g.rotation.z += (tz - E.g.rotation.z) * .14;
 }
 
 function drawRed(now) {
@@ -1222,75 +1404,67 @@ const tween = (dur, fn, delay = 0) => G.tw.push({ t0: performance.now() + delay,
 const setHint = html => { $('hint').innerHTML = html; };
 const dirty = () => { G.penDirty = true; };
 
-function updateTnote() {
-  const n = G.cnt.reduce((a, b) => a + b, 0);
-  G.hand.tnote = txt(`1~12번 중 ${n}개 셈`, 44, 822, 27, { rot: -2, dur: 1, t0: 0 });
-  dirty();
+// 계산은 아래로 이어 적고, 바뀐 값엔 한 줄 긋는다. 칸이 다 차면 지우개로 지우고 처음부터.
+const SLOTS = Array.from({ length: 12 }, (_, i) => [392, 556 + i * 31]).concat(Array.from({ length: 4 }, (_, i) => [44, 826 + i * 31]));
+function ledger(label, val, o = {}) {
+  const H = G.hand;
+  if (H.slot >= SLOTS.length) {
+    rub(H.ledger.flatMap(l => [l.a, l.b, l.s]));
+    H.ledger = []; H.slot = 0;
+  }
+  const prev = H.ledger[H.ledger.length - 1];
+  if (prev && !prev.s) prev.s = strike(prev.b);
+  const [x, y] = SLOTS[H.slot++];
+  const a = write(label + ' =', x, y, 19);
+  const b = write(val, a.box[2] + 6, y + 1, 24, Object.assign({ gap: 70 }, o));
+  H.ledger.push({ a, b });
+  return b;
 }
 
 function addStroke(k) {
+  const H = G.hand;
   if (G.cnt[k] >= 5) {
-    G.strokes[k] = []; G.cnt[k] = 0;
-    sound.strike();
+    rub(H.rows[k]); H.rows[k] = []; G.cnt[k] = 0;
   } else {
-    G.strokes[k].push({ i: G.cnt[k]++, t0: performance.now() });
-    sound.write(1);
+    const [a, b, c, d] = STROKES[G.cnt[k]++];
+    const X = v => 86 + v * 1.7 + rnd(-.8, .8), Y = v => TY(k) + 6 + v * 1.7 + rnd(-.8, .8);
+    const ax = X(a), ay = Y(b), bx = X(c), by = Y(d);
+    H.rows[k].push(scribble([[[ax, ay], [(ax + bx) / 2 + rnd(-.7, .7), (ay + by) / 2 + rnd(-.7, .7)], [bx, by]]], { w: 1.9, gap: 40 }));
   }
-  updateTnote();
   clearTimeout(G.doneT);
-  if (G.cnt.reduce((a, b) => a + b, 0) === 12) G.doneT = setTimeout(finishCount, 900);
+  if (G.cnt.reduce((a, b) => a + b, 0) === 12) H.items[H.items.length - 1].onDone = () => { G.doneT = setTimeout(finishCount, 700); };
 }
 
 function finishCount() {
-  if (G.phase !== 'count') return;
+  if (G.phase !== 'count' || G.cnt.reduce((a, b) => a + b, 0) !== 12) return;
   G.phase = 'calc';
   afterCount();
 }
 
 function afterCount() {
   const H = G.hand;
-  H.tnote = txt('20문제면 번호마다 4개씩', 44, 822, 27, { rot: -2 });
-  sound.write(9); dirty();
+  setHint('20문제면 번호마다 4개씩이에요. 모자란 개수만큼 그 번호로 찍어요.<br>같은 번호가 세 번 연속 나오는 줄은 빼요.');
   G.need = [0, 1, 2, 3, 4, 5].map(k => k ? Math.max(0, 4 - G.cnt[k]) : 0);
-  for (let k = 1; k <= 5; k++) later(() => {
-    H.subs.push(txt(G.cnt[k] > 4 ? `4−${G.cnt[k]} → 0` : `4−${G.cnt[k]}=${G.need[k]}`, 150, TY(k) + 33, 30));
-    sound.write(4); dirty();
-  }, 500 + (k - 1) * 260);
-  later(() => {
-    H.chipLbl = txt('모자란 번호', 300, 652, 25);
-    const now = performance.now();
-    for (let k = 1; k <= 5; k++) for (let j = 0; j < G.need[k]; j++)
-      H.chips.push(txt(String(k), 300 + H.chips.length * 34, 622, 58, { k, t0: now + H.chips.length * 120, dur: 380 }));
-    sound.write(10); dirty();
-  }, 2000);
-  later(() => addLine('아무거나 찍으면 5⁸', fmt(5 ** 8)), 3200);
-  later(() => {
-    const n = G.need.reduce((a, b) => a + b, 0);
-    G.W1 = countWays(false);
-    const f = G.need.map(n => n ? `${n}!` : '').filter(Boolean).join('·');
-    addLine(n === 8 ? `8! / (${f})` : '모자란 번호로만 8칸', fmt(G.W1));
-  }, 4500);
-  later(() => {
-    G.W2 = countWays();
-    addLine('같은 번호 세 번 연속은 빼고', fmt(G.W2));
+  for (let k = 1; k <= 5; k++) H.subs.push(write(G.cnt[k] > 4 ? `4−${G.cnt[k]} → 0` : `4−${G.cnt[k]}=${G.need[k]}`, 150, TY(k) + 31, 24));
+  let i = 0;
+  for (let k = 1; k <= 5; k++) for (let j = 0; j < G.need[k]; j++) {
+    const ch = write(String(k), 394 + i * 32 + rnd(-2, 2), 506 + rnd(-2, 2), 34, { gap: 90 });
+    ch.k = k; H.chips.push(ch); i++;
+  }
+  ledger('5⁸', fmt(5 ** 8));
+  const n = G.need.reduce((a, b) => a + b, 0);
+  G.W1 = countWays(false);
+  const f = G.need.map(v => v > 1 ? `${v}!` : '').filter(Boolean).join('');
+  ledger(n !== 8 ? `${n}→8` : f ? `8!/(${f})` : '8!', fmt(G.W1));
+  G.W2 = countWays();
+  ledger('−3연속', fmt(G.W2)).onDone = () => {
     G.phase = 'line';
     setCur();
     setHint('13~20번 칸을 눌러 칠해요.<br>수정테이프를 누르고 줄을 누르면 지워요.');
-  }, 5800);
+  };
 }
 
-function addLine(ex, eq) {
-  const L = G.hand.lines, now = performance.now();
-  if (L.length) L[L.length - 1].eq.strike = now;
-  L.push({ ex: txt(ex, 300, 820, 26), eq: txt('= ' + eq, 300, 900, 66, { t0: now + 250, dur: 900 }) });
-  sound.write(6); dirty();
-}
-
-function note(text) {
-  const w = G.hand.warn = txt(text, 44, 872, 26, { rot: -4 });
-  later(() => { w.fade = performance.now(); dirty(); }, 2600);
-  dirty();
-}
+function note(text) { caption(text); }
 
 // 남은 칸을 모자란 번호로 채우는 방법의 수
 function countWays(rule = true) {
@@ -1323,11 +1497,11 @@ function markRow(r, k) {
   sound.pen(late);
   if (over) G.over[r] = true;
   m.push(k);
-  if (m.length > 1) { note(`${r + 1}번에 두 개 칠함`); setCur(); return; }
+  if (m.length > 1) { note(`${r + 1}번에 두 개를 칠했다`); setCur(); return; }
   const chip = G.hand.chips.find(c => !c.used && c.k === k);
-  if (chip) { chip.used = true; chip.strike = performance.now() + 200; G.chipOf[r] = chip; later(() => sound.strike(), 200); dirty(); }
-  else note(`${k}는 벌써 4개`);
-  addLine(`${r + 1}번 → ${k}`, fmt(countWays()));
+  if (chip) { chip.used = true; chip.slash = scribble([[[chip.box[0] - 3, chip.box[3] + 3], [chip.box[2] + 4, chip.box[1] + 6]]], { w: 1.8 }); G.chipOf[r] = chip; }
+  else note(`${k}번은 이미 4개 찍었다`);
+  ledger(`${r + 1}번→${k}`, fmt(countWays()));
   setCur();
 }
 
@@ -1342,9 +1516,9 @@ function tapeRow(r) {
   G.tapeMeshes.push(tapeMesh(r));
   G.tapes[r]++;
   sound.tape();
-  if (G.chipOf[r]) { G.chipOf[r].used = false; G.chipOf[r].strike = null; G.chipOf[r] = null; }
+  if (G.chipOf[r]) { const c = G.chipOf[r]; rub([c.slash]); c.used = false; c.slash = null; G.chipOf[r] = null; }
   G.marks[r] = []; G.over[r] = false;
-  addLine(`${r + 1}번 지움`, fmt(countWays()));
+  ledger(`${r + 1}번 X`, fmt(countWays()));
   setCur();
 }
 
@@ -1448,11 +1622,11 @@ function newGame() {
   G = {
     key: shuffle([1, 1, 2, 2, 3, 3, 5, 5]),
     phase: 'count', t: START, t0: now, idle: now, lastAuto: 0, lastTick: 0, nextN: now + 800,
-    cnt: [0, 0, 0, 0, 0, 0], strokes: [[], [], [], [], [], []], doneT: 0, need: [0, 0, 0, 0, 0, 0],
+    cnt: [0, 0, 0, 0, 0, 0], doneT: 0, need: [0, 0, 0, 0, 0, 0],
     marks: Array.from({ length: 20 }, () => []), over: Array(20).fill(false), chipOf: Array(20).fill(null),
     inks: Array.from({ length: 20 }, () => []), tapes: Array(20).fill(0), tapeMeshes: [],
     fired: [], timers: [], tw: [], tapeMode: false, W1: 0, W2: 0, curRow: -1,
-    hand: { digits: [], subs: [], tnote: null, warn: null, chipLbl: null, chips: [], lines: [] },
+    hand: { items: [], qEnd: 0, rows: [[], [], [], [], [], []], subs: [], chips: [], ledger: [], slot: 0, last: null },
     red: [], penDirty: true, redDirty: true,
   };
   M.omr.position.copy(M.omrBase);
@@ -1461,8 +1635,7 @@ function newGame() {
   $('res').classList.remove('on');
   drawPage(M.pageC, G.key); M.pageT.needsUpdate = true;
   for (let r = 0; r < 12; r++) G.inks[r].push(inkMesh(r, PRE[r], { quiet: true }));
-  for (let k = 1; k <= 5; k++) G.hand.digits.push(txt(String(k), 46, TY(k) + 36, 36, { t0: now + 300 + k * 140, dur: 300 }));
-  updateTnote();
+  for (let k = 1; k <= 5; k++) write(String(k), 46, TY(k) + 33, 28, { gap: 260 });
   setCur();
   setHint('답안지 1~12번을 보고 번호마다 몇 개인지 세요.<br>시험지 아래 숫자를 누를 때마다 正 한 획을 적어요.');
 }
@@ -1574,6 +1747,7 @@ function frame(now) {
     if (G.hover) { M.hov.position.copy(omrLocal(BXL(G.hover.k), rowY(G.hover.r))).setY(.0001); }
     M.hov.material.opacity += ((G.hover ? .22 : 0) - M.hov.material.opacity) * .25;
 
+    moveTools(now);
     if (G.penDirty) G.penDirty = drawPencil(now);
     if (G.redDirty) G.redDirty = drawRed(now);
   }
