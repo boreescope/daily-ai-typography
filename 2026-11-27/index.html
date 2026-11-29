@@ -985,11 +985,6 @@ function buildOMR() {
   M.inkM = phys({ color: 0x0a0a0b, roughness: .5, clearcoat: .25, clearcoatRoughness: .45, envMapIntensity: .45 });
   M.tapeM = phys({ color: 0xf7f7f4, roughness: .62, clearcoat: .3, clearcoatRoughness: .4, sheen: .3 });
 
-  M.redC = cv(OWL * 3, OHL * 3); M.redT = tex(M.redC);
-  M.red = new THREE.Mesh(new THREE.PlaneGeometry(OM.w, OM.h).rotateX(-Math.PI / 2),
-    phys({ map: M.redT, transparent: true, depthWrite: false, roughness: .75, envMapIntensity: .15, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-  M.red.position.y = .0012; g.add(M.red);
-
   const hlGeo = new THREE.PlaneGeometry(OU * 226, OU * ROWH * .94).rotateX(-Math.PI / 2);
   M.cur = new THREE.Mesh(hlGeo, new THREE.MeshBasicMaterial({ color: 0xffe25a, transparent: true, opacity: 0, depthWrite: false }));
   M.cur.position.y = .0001; g.add(M.cur);
@@ -1369,33 +1364,6 @@ function moveTools(now) {
   E.g.rotation.z += (tz - E.g.rotation.z) * .14;
 }
 
-function drawRed(now) {
-  const c = M.redC, x = c.getContext('2d'), S = c.width / OWL;
-  x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height);
-  x.setTransform(S, 0, 0, S, 0, 0);
-  x.strokeStyle = x.fillStyle = 'rgba(214,38,32,.9)'; x.lineCap = 'round'; x.lineJoin = 'round';
-  let busy = false;
-  G.red.forEach(m => {
-    const p = easeOut(clamp01((now - m.t0) / 380));
-    if (p <= 0) { busy = true; return; }
-    if (p < 1) busy = true;
-    const cy = rowY(m.r);
-    x.lineWidth = 2.4;
-    if (m.type === 'o') {
-      x.beginPath(); x.ellipse(37, cy, 17, 15, -.2, -1.2, -1.2 + p * Math.PI * 2.15); x.stroke();
-    } else if (m.type === 's') {
-      x.beginPath(); x.moveTo(22, cy + 14); x.lineTo(22 + 30 * p, cy + 14 - 28 * p); x.stroke();
-    } else if (m.type === 'k') {
-      x.lineWidth = 1.8;
-      x.beginPath(); x.ellipse(BXL(m.k), cy, 11, 15.5, .1, -1, -1 + p * Math.PI * 2.1); x.stroke();
-    } else if (m.type === 'u') {
-      x.globalAlpha = p; x.font = '700 9px "Noto Sans KR"'; x.fillText('판독불가', 236, cy - 9); x.globalAlpha = 1;
-    }
-  });
-  M.redT.needsUpdate = true;
-  return busy;
-}
-
 function setLCD(text, hot, colon) {
   const key = text + hot + colon;
   if (key === M.lcdKey) return;
@@ -1541,13 +1509,12 @@ function endExam() {
   later(() => announce('그만. 펜 내려놓으세요.', 8), 5200);
   later(() => {
     sound.pass(); caption('(뒤에서부터 답안지를 걷는다)');
-    tween(1100, p => { M.omr.position.z = M.omrBase.z - .5 * easeInOut(p); M.omr.position.y = M.omrBase.y + .03 * Math.sin(p * Math.PI); });
+    tween(1400, p => { M.omr.position.z = M.omrBase.z - .9 * easeInOut(p); M.omr.position.y = M.omrBase.y + .03 * Math.sin(p * Math.PI); });
   }, 7400);
   later(grade, 9400);
 }
 
 function grade() {
-  tween(1000, p => { M.omr.position.z = M.omrBase.z - .5 * (1 - easeOut(p)); M.omr.position.y = M.omrBase.y; });
   document.body.classList.add('end');
   const key = PRE_KEY.concat(G.key);
   let got = 0, unread = 0;
@@ -1557,16 +1524,8 @@ function grade() {
     const right = !bad && m[0] === key[r];
     if (r >= 12 && right) got++;
     if (r >= 12 && bad) unread++;
-    later(() => {
-      const t0 = performance.now();
-      G.red.push({ type: right ? 'o' : 's', r, t0 });
-      if (!right) G.red.push({ type: 'k', r, k: key[r], t0: t0 + 200 });
-      if (bad) G.red.push({ type: 'u', r, t0: t0 + 300 });
-      G.redDirty = true;
-      sound.redpen(right ? 2 : 3);
-    }, 1200 + r * 150);
   }
-  later(() => showRes(got, unread), 1200 + 20 * 150 + 600);
+  later(() => showRes(got, unread), 800);
 }
 
 const sorted = a => a.slice().sort().join(' ');
@@ -1582,7 +1541,7 @@ function showRes(got, unread) {
   if (unread) L.push(['', '판독불가', `${unread}개`]);
   L.push(['big', '원점수', `${(12 - wrong12 + got) * 5}점`]);
   const res = $('res');
-  res.innerHTML = '<div class="hd">채점 · 제3교시 영어</div>';
+  res.innerHTML = '<div class="hd">정답 발표 후 · 제3교시 영어</div>';
   res.classList.add('on');
   L.forEach(([cls, a, b], i) => {
     const it = el('div', 'it ' + cls, `<span>${a}</span><b>${b}</b>`);
@@ -1610,7 +1569,7 @@ function newGame() {
     inks: Array.from({ length: 20 }, () => []), tapes: Array(20).fill(0), tapeMeshes: [],
     fired: [], timers: [], tw: [], tapeMode: false, curRow: -1,
     hand: { items: [], qEnd: 0, rows: [[], [], [], [], [], []], subs: [], chips: [], last: null },
-    red: [], penDirty: true, redDirty: true,
+    penDirty: true,
   };
   M.omr.position.copy(M.omrBase);
   document.body.classList.remove('end', 'tape-mode');
@@ -1725,7 +1684,6 @@ function frame(now) {
     moveTools(now);
     moveSign(now);
     if (G.penDirty) G.penDirty = drawPencil(now);
-    if (G.redDirty) G.redDirty = drawRed(now);
   }
   composer.render();
 }
