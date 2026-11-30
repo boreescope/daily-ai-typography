@@ -1403,19 +1403,24 @@ function afterCount() {
   if (G.phase !== 'count') return;
   G.phase = 'calc';
   const H = G.hand;
-  setHint('정답은 번호마다 4개씩이에요.<br>4에서 센 개수를 빼면, 남은 8칸에 찍을 개수예요.');
+  setHint('정답은 번호마다 4개씩이에요.<br>제일 적게 나온 번호가 남은 8칸에 제일 많이 남아 있어요.');
   G.need = [0, 1, 2, 3, 4, 5].map(k => k ? Math.max(0, 4 - G.cnt[k]) : 0);
   for (let k = 1; k <= 5; k++) H.subs.push(write(`4−${G.cnt[k]}=${G.need[k]}`, 170, TY(k) + 31, 24, { gap: 120 }));
-  let i = 0, last = null;
-  for (let k = 1; k <= 5; k++) for (let j = 0; j < G.need[k]; j++) {
-    last = write(String(k), 394 + i * 32 + rnd(-2, 2), 506 + rnd(-2, 2), 34, { gap: i ? 60 : 300 });
-    last.k = k; H.chips.push(last); i++;
+  const top = Math.max(...G.need), ks = [1, 2, 3, 4, 5].filter(k => G.need[k] === top);
+  G.pick = ks[Math.floor(Math.random() * ks.length)];
+  const b = H.subs[G.pick - 1].box, cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, rx = (b[2] - b[0]) / 2 + 12, ry = (b[3] - b[1]) / 2 + 9;
+  const ring = Array.from({ length: 23 }, (_, i) => { const a = -2.2 + i / 22 * Math.PI * 2.15; return [cx + Math.cos(a) * rx * (1 + rnd(-.04, .04)), cy + Math.sin(a) * ry * (1 + rnd(-.06, .06))]; });
+  scribble([ring], { w: 1.9, gap: 400 });
+  let last = null;
+  for (let i = 0; i < 8; i++) {
+    last = write(String(G.pick), 394 + i * 32 + rnd(-2, 2), 506 + rnd(-2, 2), 34, { gap: i ? 60 : 300 });
+    last.k = G.pick; H.chips.push(last);
   }
   last.onDone = () => {
     G.phase = 'line';
     G.lastAuto = performance.now() + 400;
     setCur();
-    setHint('적어둔 숫자를 앞에서부터 하나씩 13~20번에 칠해요.<br>칠한 숫자는 연필로 그어 나가요.');
+    setHint(`남은 8칸은 전부 ${G.pick}번으로 줄세워요.<br>${G.pick}번이 적어도 ${top}개는 맞아요.`);
   };
 }
 
@@ -1436,7 +1441,7 @@ function markRow(r, k) {
   if (m.length > 1) { note(`${r + 1}번에 두 개를 칠했다`); setCur(); return; }
   const chip = G.hand.chips.find(c => !c.used && c.k === k);
   if (chip) { chip.used = true; chip.slash = scribble([[[chip.box[0] - 3, chip.box[3] + 3], [chip.box[2] + 4, chip.box[1] + 6]]], { w: 1.8 }); G.chipOf[r] = chip; }
-  else note(`${k}번은 이미 4개 찍었다`);
+  else note(`${G.pick}번으로 줄세우기로 했다`);
   setCur();
 }
 
@@ -1448,7 +1453,7 @@ function autoMark(now) {
   if (r >= 0 && chip) { markRow(r, chip.k); return; }
   if (!G.markDone) {
     G.markDone = true;
-    setHint('계산한 대로 다 칠했어요.<br>종이 울릴 때까지 기다려요.');
+    setHint(`${G.pick}번으로 다 줄세웠어요.<br>종이 울릴 때까지 기다려요.`);
   }
 }
 
@@ -1546,6 +1551,7 @@ function showRes(got, unread) {
   const wrong12 = PRE.filter((k, i) => k !== PRE_KEY[i]).length;
   const L = [
     ['big', '13~20번', `${got} / 8`],
+    ['', '줄세운 번호', `${G.pick}번`],
     ['', '아무거나 찍었을 때 기댓값', '1.6'],
     ['', '1~12번에 칠한 번호', sorted(PRE).replace(/ /g, '')],
     ['', '1~12번 정답', sorted(PRE_KEY).replace(/ /g, '')],
