@@ -1413,8 +1413,9 @@ function afterCount() {
   }
   last.onDone = () => {
     G.phase = 'line';
+    G.lastAuto = performance.now() + 400;
     setCur();
-    setHint('적어둔 숫자대로 13~20번을 사인펜으로 칠해요.<br>칠한 숫자는 연필로 지워 나가요.');
+    setHint('적어둔 숫자를 앞에서부터 하나씩 13~20번에 칠해요.<br>칠한 숫자는 연필로 그어 나가요.');
   };
 }
 
@@ -1437,6 +1438,18 @@ function markRow(r, k) {
   if (chip) { chip.used = true; chip.slash = scribble([[[chip.box[0] - 3, chip.box[3] + 3], [chip.box[2] + 4, chip.box[1] + 6]]], { w: 1.8 }); G.chipOf[r] = chip; }
   else note(`${k}번은 이미 4개 찍었다`);
   setCur();
+}
+
+// 적어둔 숫자를 앞에서부터 하나씩, 비어 있는 다음 줄에 칠한다
+function autoMark(now) {
+  G.lastAuto = now;
+  const r = G.marks.findIndex((m, i) => i >= 12 && !m.length);
+  const chip = G.hand.chips.find(c => !c.used);
+  if (r >= 0 && chip) { markRow(r, chip.k); return; }
+  if (!G.markDone) {
+    G.markDone = true;
+    setHint('계산한 대로 다 칠했어요.<br>종이 울릴 때까지 기다려요.');
+  }
 }
 
 function setTape(on) {
@@ -1653,6 +1666,7 @@ function frame(now) {
           const r = G.counted.findIndex(c => !c);
           if (r >= 0) countRow(r);
         }
+        if (G.phase === 'line' && !G.tapeMode && now - G.lastAuto > 650 && now > G.signEnd - 80) autoMark(now);
       }
     } else setLCD('00:00', true, (now % 1000) < 500);
 
