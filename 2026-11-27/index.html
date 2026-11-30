@@ -1403,11 +1403,11 @@ function afterCount() {
   if (G.phase !== 'count') return;
   G.phase = 'calc';
   const H = G.hand;
-  setHint('정답은 번호마다 4개씩이에요.<br>제일 적게 나온 번호가 남은 8칸에 제일 많이 남아 있어요.');
   G.need = [0, 1, 2, 3, 4, 5].map(k => k ? Math.max(0, 4 - G.cnt[k]) : 0);
   for (let k = 1; k <= 5; k++) H.subs.push(write(`4−${G.cnt[k]}=${G.need[k]}`, 170, TY(k) + 31, 24, { gap: 120 }));
   const top = Math.max(...G.need), ks = [1, 2, 3, 4, 5].filter(k => G.need[k] === top);
   G.pick = ks[Math.floor(Math.random() * ks.length)];
+  setHint(`정답은 번호마다 4개씩이에요. 앞에서 ${G.pick}번은 ${G.cnt[G.pick]}개뿐이었어요.<br>그러니 뒤 8문제에 ${G.pick}번 정답이 ${top}개 남아 있어요.`);
   const b = H.subs[G.pick - 1].box, cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, rx = (b[2] - b[0]) / 2 + 12, ry = (b[3] - b[1]) / 2 + 9;
   const ring = Array.from({ length: 23 }, (_, i) => { const a = -2.2 + i / 22 * Math.PI * 2.15; return [cx + Math.cos(a) * rx * (1 + rnd(-.04, .04)), cy + Math.sin(a) * ry * (1 + rnd(-.06, .06))]; });
   scribble([ring], { w: 1.9, gap: 400 });
@@ -1420,7 +1420,7 @@ function afterCount() {
     G.phase = 'line';
     G.lastAuto = performance.now() + 400;
     setCur();
-    setHint(`남은 8칸은 전부 ${G.pick}번으로 줄세워요.<br>${G.pick}번이 적어도 ${top}개는 맞아요.`);
+    setHint(`13~20번을 전부 ${G.pick}번으로 찍어요.<br>그러면 ${top}개는 맞아요.`);
   };
 }
 
