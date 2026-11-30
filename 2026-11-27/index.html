@@ -1410,13 +1410,7 @@ function afterCount() {
   const bs = [[40, TY(G.pick) + 6, 74, TY(G.pick) + 38], ...H.rows[G.pick].map(it => it.box)];
   const b = [Math.min(...bs.map(v => v[0])), Math.min(...bs.map(v => v[1])), Math.max(...bs.map(v => v[2])), Math.max(...bs.map(v => v[3]))], cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, rx = (b[2] - b[0]) / 2 + 12, ry = (b[3] - b[1]) / 2 + 9;
   const ring = Array.from({ length: 23 }, (_, i) => { const a = -2.2 + i / 22 * Math.PI * 2.15; return [cx + Math.cos(a) * rx * (1 + rnd(-.04, .04)), cy + Math.sin(a) * ry * (1 + rnd(-.06, .06))]; });
-  scribble([ring], { w: 1.9, gap: 300 });
-  let last = null;
-  for (let i = 0; i < 8; i++) {
-    last = write(String(G.pick), 394 + i * 32 + rnd(-2, 2), 506 + rnd(-2, 2), 34, { gap: i ? 60 : 300 });
-    last.k = G.pick; H.chips.push(last);
-  }
-  last.onDone = () => {
+  scribble([ring], { w: 1.9, gap: 300 }).onDone = () => {
     G.phase = 'line';
     G.lastAuto = performance.now() + 400;
     setCur();
@@ -1439,18 +1433,15 @@ function markRow(r, k) {
   if (over) G.over[r] = true;
   m.push(k);
   if (m.length > 1) { note(`${r + 1}번에 두 개를 칠했다`); setCur(); return; }
-  const chip = G.hand.chips.find(c => !c.used && c.k === k);
-  if (chip) { chip.used = true; chip.slash = scribble([[[chip.box[0] - 3, chip.box[3] + 3], [chip.box[2] + 4, chip.box[1] + 6]]], { w: 1.8 }); G.chipOf[r] = chip; }
-  else note(`${G.pick}번으로 줄세우기로 했다`);
+  if (k !== G.pick) note(`${G.pick}번으로 줄세우기로 했다`);
   setCur();
 }
 
-// 적어둔 숫자를 앞에서부터 하나씩, 비어 있는 다음 줄에 칠한다
+// 비어 있는 다음 줄을 줄세운 번호로 칠한다
 function autoMark(now) {
   G.lastAuto = now;
   const r = G.marks.findIndex((m, i) => i >= 12 && !m.length);
-  const chip = G.hand.chips.find(c => !c.used);
-  if (r >= 0 && chip) { markRow(r, chip.k); return; }
+  if (r >= 0) { markRow(r, G.pick); return; }
   if (!G.markDone) {
     G.markDone = true;
     setHint(`${G.pick}번으로 다 줄세웠어요.<br>종이 울릴 때까지 기다려요.`);
@@ -1468,7 +1459,6 @@ function tapeRow(r) {
   G.tapeMeshes.push(tapeMesh(r));
   G.tapes[r]++;
   sound.tape();
-  if (G.chipOf[r]) { const c = G.chipOf[r]; rub([c.slash]); c.used = false; c.slash = null; G.chipOf[r] = null; }
   G.marks[r] = []; G.over[r] = false;
   setCur();
 }
@@ -1584,10 +1574,10 @@ function newGame() {
     key: shuffle([1, 1, 2, 2, 3, 3, 5, 5]),
     phase: 'count', t: START, t0: now, idle: now, lastAuto: 0, lastTick: 0, nextN: now + 800,
     cnt: [0, 0, 0, 0, 0, 0], doneT: 0, counted: Array(12).fill(false), signJobs: [], signEnd: 0, need: [0, 0, 0, 0, 0, 0],
-    marks: Array.from({ length: 20 }, () => []), over: Array(20).fill(false), chipOf: Array(20).fill(null),
+    marks: Array.from({ length: 20 }, () => []), over: Array(20).fill(false),
     inks: Array.from({ length: 20 }, () => []), tapes: Array(20).fill(0), tapeMeshes: [],
     fired: [], timers: [], tw: [], tapeMode: false, curRow: -1,
-    hand: { items: [], qEnd: 0, rows: [[], [], [], [], [], []], chips: [], last: null },
+    hand: { items: [], qEnd: 0, rows: [[], [], [], [], [], []], last: null },
     penDirty: true,
   };
   M.omr.position.copy(M.omrBase);
