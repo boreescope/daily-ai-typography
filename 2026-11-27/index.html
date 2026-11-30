@@ -1398,19 +1398,19 @@ function addStroke(k) {
   if (G.counted.every(Boolean)) H.items[H.items.length - 1].onDone = () => { G.doneT = setTimeout(afterCount, 500); };
 }
 
-// 번호마다 4개씩 — 4에서 센 개수를 빼면 더 찍을 개수
+// 번호마다 4개씩 — 제일 적게 나온 번호가 뒤에 제일 많이 남는다
 function afterCount() {
   if (G.phase !== 'count') return;
   G.phase = 'calc';
   const H = G.hand;
   G.need = [0, 1, 2, 3, 4, 5].map(k => k ? Math.max(0, 4 - G.cnt[k]) : 0);
-  for (let k = 1; k <= 5; k++) H.subs.push(write(`4−${G.cnt[k]}=${G.need[k]}`, 170, TY(k) + 31, 24, { gap: 120 }));
   const top = Math.max(...G.need), ks = [1, 2, 3, 4, 5].filter(k => G.need[k] === top);
   G.pick = ks[Math.floor(Math.random() * ks.length)];
   setHint(`정답은 번호마다 4개씩이에요. 앞에서 ${G.pick}번은 ${G.cnt[G.pick]}개뿐이었어요.<br>그러니 뒤 8문제에 ${G.pick}번 정답이 ${top}개 남아 있어요.`);
-  const b = H.subs[G.pick - 1].box, cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, rx = (b[2] - b[0]) / 2 + 12, ry = (b[3] - b[1]) / 2 + 9;
+  const bs = [[40, TY(G.pick) + 6, 74, TY(G.pick) + 38], ...H.rows[G.pick].map(it => it.box)];
+  const b = [Math.min(...bs.map(v => v[0])), Math.min(...bs.map(v => v[1])), Math.max(...bs.map(v => v[2])), Math.max(...bs.map(v => v[3]))], cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, rx = (b[2] - b[0]) / 2 + 12, ry = (b[3] - b[1]) / 2 + 9;
   const ring = Array.from({ length: 23 }, (_, i) => { const a = -2.2 + i / 22 * Math.PI * 2.15; return [cx + Math.cos(a) * rx * (1 + rnd(-.04, .04)), cy + Math.sin(a) * ry * (1 + rnd(-.06, .06))]; });
-  scribble([ring], { w: 1.9, gap: 400 });
+  scribble([ring], { w: 1.9, gap: 300 });
   let last = null;
   for (let i = 0; i < 8; i++) {
     last = write(String(G.pick), 394 + i * 32 + rnd(-2, 2), 506 + rnd(-2, 2), 34, { gap: i ? 60 : 300 });
@@ -1587,7 +1587,7 @@ function newGame() {
     marks: Array.from({ length: 20 }, () => []), over: Array(20).fill(false), chipOf: Array(20).fill(null),
     inks: Array.from({ length: 20 }, () => []), tapes: Array(20).fill(0), tapeMeshes: [],
     fired: [], timers: [], tw: [], tapeMode: false, curRow: -1,
-    hand: { items: [], qEnd: 0, rows: [[], [], [], [], [], []], subs: [], chips: [], last: null },
+    hand: { items: [], qEnd: 0, rows: [[], [], [], [], [], []], chips: [], last: null },
     penDirty: true,
   };
   M.omr.position.copy(M.omrBase);
